@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Universal",
+    "slug": "universal-ai-communication",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "universal",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.universalai.communication"
+    },
+    "android": {
+      "package": "com.universalai.communication",
+      "adaptiveIcon": {
+        "backgroundColor": "#123e35"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    }
+  }
+}

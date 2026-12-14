@@ -1,0 +1,16 @@
+{
+  "name": "universal-ai-communication-platform",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "dev": "turbo dev --filter=@uac/web --filter=@uac/mobile",
+    "build": "turbo build --filter=@uac/web",
+    "typecheck": "turbo typecheck --filter=@uac/web --filter=@uac/mobile",
+    "lint": "turbo lint --filter=@uac/web --filter=@uac/mobile",
+    "test": "turbo test --filter=@uac/web --filter=@uac/mobile"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0"
+  }
+}
