@@ -1,6 +1,6 @@
 # Universal AI Communication Platform
 
-M1 now includes the responsive web experience and a native React Native + Expo mobile foundation for Android and iOS. The current slice provides accessible conversations, language selection, history, settings, offline status, and capability visibility; it does not connect to AI providers, calls, translation services, or offline models yet.
+The current workspace preserves the M1 responsive web experience and native React Native + Expo mobile foundation for Android and iOS. The approved local M3 slice adds authentication, owner-scoped conversation persistence, and a replaceable MongoDB/Mongoose adapter. It does not connect to AI providers, calls, translation services, OCR, or offline models.
 
 ## Workspace commands
 
@@ -12,6 +12,19 @@ pnpm typecheck
 pnpm lint
 pnpm test
 ```
+
+## Local API and authentication
+
+The API defaults to an in-memory store so local development and tests require no database or paid service:
+
+```text
+Copy-Item apps/api/.env.example apps/api/.env
+pnpm --filter @uac/api start
+```
+
+The API health endpoint is `http://127.0.0.1:4000/health`. The web app uses `http://localhost:4000` by default; set `NEXT_PUBLIC_API_BASE_URL` in a local `apps/web/.env.local` only when the API runs elsewhere. The mobile app uses `EXPO_PUBLIC_API_BASE_URL`; a physical device needs a reachable LAN address instead of `localhost`.
+
+MongoDB is optional and is not provisioned by this repository. To use a private local or approved Atlas URI, set `API_STORAGE=mongo` and `MONGODB_URI` in `apps/api/.env`. Never commit `.env` files or credentials. MongoDB Atlas remains an intended future primary database, not a requirement for this milestone.
 
 For the mobile app specifically:
 

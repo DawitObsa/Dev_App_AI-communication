@@ -6,9 +6,9 @@
   "scripts": {
     "dev": "turbo dev --filter=@uac/web --filter=@uac/mobile",
     "build": "turbo build --filter=@uac/web",
-    "typecheck": "turbo typecheck --filter=@uac/web --filter=@uac/mobile",
-    "lint": "turbo lint --filter=@uac/web --filter=@uac/mobile",
-    "test": "turbo test --filter=@uac/web --filter=@uac/mobile"
+    "typecheck": "turbo typecheck --filter=@uac/web --filter=@uac/mobile --filter=@uac/api",
+    "lint": "turbo lint --filter=@uac/web --filter=@uac/mobile --filter=@uac/api",
+    "test": "turbo test --filter=@uac/web --filter=@uac/mobile --filter=@uac/api"
   },
   "devDependencies": {
     "turbo": "^2.5.0"

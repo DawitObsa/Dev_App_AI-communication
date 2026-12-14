@@ -11,7 +11,7 @@ export default function DashboardScreen() {
           <Text style={styles.greeting}>Your communication space</Text>
           <Text style={styles.title}>Talk with meaning.</Text>
         </View>
-        <View style={styles.avatar}><Text style={styles.avatarText}>D</Text></View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Open account" onPress={() => router.push("/auth" as never)} style={styles.avatar}><Text style={styles.avatarText}>D</Text></Pressable>
       </View>
       <Text style={styles.description}>Start with a language pair and choose how you want to communicate.</Text>
 

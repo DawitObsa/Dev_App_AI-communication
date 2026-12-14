@@ -6,7 +6,7 @@ The milestones are sequential. A milestone is complete only when its implementat
 
 **Current milestone.** Inspect the repository and environment; preserve existing work; establish requirements, architecture, technology decisions, security posture, quality strategy, risks, and development status. No product feature implementation or dependency installation is included.
 
-## M1 — UI/UX and application screens — in progress
+## M1 — UI/UX and application screens — implemented, review retained
 
 Create the accessible information architecture, design tokens, navigation, responsive layouts, Arabic RTL handling, loading/error/empty states, and screen prototypes for conversation, calls, groups, camera/documents, learning, vocabulary, settings, consent, and capability status. The initial web and native mobile UI foundations, shared contracts, and shared tokens are implemented. Real AI, calls, persistence, and offline models remain out of scope. M1 is not complete until the remaining UI review and platform validation are accepted.
 
@@ -14,9 +14,9 @@ Create the accessible information architecture, design tokens, navigation, respo
 
 Implement the full runtime registry for languages, scripts, directions, providers/models, capabilities, constraints, evaluation status, and evidence. The M1 shared contract package is not the M2 runtime registry. Expose registry-driven UI and API contracts. Add tests that prevent unsupported features from being advertised.
 
-## M3 — Backend, MongoDB Atlas, and authentication
+## M3 — Backend, MongoDB Atlas, and authentication — approved local slice implemented
 
-With explicit approval for services, implement the modular API, persistence, authentication, authorization, consent, privacy controls, history, corrections, and baseline WebSocket session infrastructure. Define retention, deletion, export, auditing, rate limits, and threat-model tests.
+The local implementation includes a modular Fastify REST API, strict Zod validation, scrypt password hashing, opaque expiring/revocable sessions, secure web cookies, Expo SecureStore mobile sessions, memory persistence for tests/local development, and an optional Mongoose adapter for the intended MongoDB/Atlas path. Conversation/message ownership, CSRF, rate limiting, account deletion, and personal-data deletion are tested. Atlas provisioning, email delivery, exports, audit events, consent records, WebSockets, and production retention/backup policy remain incomplete. M4 has not started.
 
 ## M4 — Cloud translation provider adapters
 

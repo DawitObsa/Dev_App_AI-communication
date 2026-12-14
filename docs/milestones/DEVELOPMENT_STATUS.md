@@ -1,17 +1,39 @@
 # Development Status
 
 **Date:** 2026-12-14  
-**Current milestone:** M1 — UI/UX and application screens  
-**State:** Web and mobile UI foundations implemented and verified; M1 remains in progress pending review.
+**Current milestone:** M3 — authentication and database persistence
+**State:** Approved local authentication/persistence slice implemented and awaiting milestone review. M4 has not started.
 
 ## What was inspected
 
 - Workspace: `C:\Users\DAVE OK\Downloads\Dev AI communication`
-- Repository state: empty workspace; no `.git` repository detected.
+- Repository state: Git repository exists with the existing M1 history and user changes preserved.
 - Existing application before M1: the Next.js web application from the previous M1 slice; preserved and extended.
-- Existing project configuration: pnpm workspace, Turborepo, Next.js web app, and shared documentation.
+- Existing project configuration: pnpm workspace, Turborepo, Next.js web app, Expo mobile app, shared packages, and documentation.
 - Dependencies installed by this continuation: Expo SDK 58, Expo Router, React Native, React Native Web, shared-package tooling, and mobile linting dependencies.
 - Paid services, subscriptions, infrastructure, API credits, and model downloads: none used.
+
+## M3 implementation
+
+The approved local milestone adds a provider-independent authentication and persistence boundary without creating MongoDB Atlas or any paid/external infrastructure.
+
+Implemented:
+
+- `apps/api`: Fastify TypeScript REST API with health, registration, login, current-user, logout, revoke-all, account deletion, generic password-reset request/confirmation, conversations, and messages.
+- `packages/validation`: shared Zod schemas for authentication and conversation/message boundaries. Message input is strict and does not accept raw audio fields.
+- Passwords use Node `crypto.scrypt`; sessions use random opaque tokens whose hashes are stored in the selected store, with expiry and revocation.
+- Web uses secure HTTP-only session cookies plus double-submit CSRF checks for cookie mutations.
+- Mobile uses bearer sessions with the token stored through Expo SecureStore.
+- `MemoryStore` supports local development and tests. `MongoStore`/Mongoose is available when `API_STORAGE=mongo` and a private `MONGODB_URI` are supplied locally; no cluster was created.
+- Conversation/message repository operations are owner-scoped. Account deletion removes the user and associated sessions, reset records, conversations, and messages.
+- Web `/auth` and mobile `/auth` screens call the local API; the existing M1 dashboard and routes remain preserved.
+
+Known partials:
+
+- The M1 dashboard does not yet load remote conversation history; the API ownership boundary is ready for that client integration.
+- Password recovery intentionally does not email or reveal reset tokens; no delivery provider has been approved.
+- MongoDB deletion is multi-operation and needs production transaction/backup review. Export, audit events, consent records, and encrypted offline stores remain future work.
+- AI, speech, translation, raw-audio processing, offline models, OCR/documents, groups, and calls are not implemented or simulated.
 
 ## Environment evidence
 
@@ -150,9 +172,10 @@ Only open-source npm dependencies were installed. No AI provider, database, clou
 
 The temporary local server was stopped after the smoke check.
 
-## M1 limitations remaining
+## M1 limitations remaining after the M3 slice
 
-- No real translation, speech recognition, speech synthesis, calls, authentication, persistence, OCR, or offline model is connected.
+- No real translation, speech recognition, speech synthesis, calls, OCR, or offline model is connected.
+- Authentication and baseline persistence are now implemented in the separate M3 slice above; the M1 UI still does not hydrate conversation history.
 - Navigation items for later milestones intentionally show honest future-state notices.
 - The language pair is currently UI content; the shared capability registry is planned for M2.
 - The web app is verified through build and HTTP smoke checks; cross-browser visual and screen-reader testing remains outstanding.
@@ -164,12 +187,12 @@ The temporary local server was stopped after the smoke check.
 
 - Android/iOS native development prerequisites are missing from the detected PATH/environment.
 - Native Android/iOS toolchain availability still needs to be resolved before device builds.
-- No Git repository or remote exists yet; repository initialization and GitHub setup need explicit direction.
+- Git and the existing GitHub remote are present; no new remote infrastructure was created in this milestone.
 - MongoDB Atlas and provider/API services require explicit approval before provisioning or use.
 - Offline AI feasibility depends on licensed models, device resources, model quality, and synchronization design.
 - Ordinary cellular-call translation is constrained by OS, carrier, device, regional, and store policies; it is not a baseline promise.
 
-## Review requested before M1 completion
+## Historical M1 review scope
 
 Please review:
 
@@ -181,4 +204,4 @@ Please review:
 6. The shared contracts and design-token boundaries.
 7. Whether to initialize Git and whether to approve installing missing native development prerequisites later.
 
-The next recommended task is M1 review, cross-platform visual/accessibility validation when native prerequisites are available, and any final UI corrections. M2 has not started.
+The next recommended task is review and approval of this M3 authentication/database slice. M4 has not started, and no new milestone will begin without explicit approval.

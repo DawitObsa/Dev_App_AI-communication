@@ -1,0 +1,261 @@
+import cookie from "@fastify/cookie";
+import cors from "@fastify/cors";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import { accountDeleteSchema, conversationCreateSchema, loginSchema, messageCreateSchema, passwordResetConfirmSchema, passwordResetRequestSchema, registerSchema } from "@uac/validation";
+import type { AppConfig } from "./config.js";
+import { hashOpaqueToken, hashPassword, constantTimeStringEqual, createOpaqueToken, verifyPassword } from "./security.js";
+import type { AuthContext, ClientKind, Storage, UserRecord } from "./types.js";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    auth: AuthContext | null;
+  }
+}
+
+const SESSION_COOKIE = "uac_session";
+const CSRF_COOKIE = "uac_csrf";
+
+function publicUser(user: UserRecord) {
+  return { id: user.id, email: user.email, displayName: user.displayName, createdAt: user.createdAt };
+}
+
+function parseBearer(request: FastifyRequest): string | null {
+  const authorization = request.headers.authorization;
+  return authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : null;
+}
+
+function sessionCookie(reply: FastifyReply, token: string, config: AppConfig) {
+  reply.setCookie(SESSION_COOKIE, token, { httpOnly: true, secure: config.cookieSecure, sameSite: "lax", path: "/", maxAge: Math.floor(config.sessionTtlMs / 1_000) });
+}
+
+function csrfCookie(reply: FastifyReply, token: string, config: AppConfig) {
+  reply.setCookie(CSRF_COOKIE, token, { httpOnly: false, secure: config.cookieSecure, sameSite: "lax", path: "/", maxAge: Math.floor(config.sessionTtlMs / 1_000) });
+}
+
+function clearSessionCookie(reply: FastifyReply, config: AppConfig) {
+  reply.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: config.cookieSecure, sameSite: "lax", path: "/" });
+}
+
+function validationError(reply: FastifyReply, error: { issues: Array<{ path: PropertyKey[]; message: string }> }) {
+  return reply.code(400).send({ error: "validation_error", details: error.issues.map((issue) => ({ path: issue.path.map(String), message: issue.message })) });
+}
+
+async function authenticate(request: FastifyRequest, store: Storage): Promise<AuthContext | null> {
+  const bearerToken = parseBearer(request);
+  const cookieToken = request.cookies?.[SESSION_COOKIE];
+  const token = bearerToken ?? cookieToken;
+  if (!token) return null;
+  const session = await store.findActiveSessionByTokenHash(hashOpaqueToken(token), new Date());
+  if (!session) return null;
+  const user = await store.findUserById(session.userId);
+  if (!user) return null;
+  return { user, session, token, bearer: Boolean(bearerToken) };
+}
+
+function requireAuth(request: FastifyRequest, reply: FastifyReply): AuthContext | null {
+  if (!request.auth) {
+    void reply.code(401).send({ error: "unauthorized" });
+    return null;
+  }
+  return request.auth;
+}
+
+function requireCsrf(request: FastifyRequest, reply: FastifyReply): boolean {
+  if (!request.cookies?.[SESSION_COOKIE]) return true;
+  const header = request.headers["x-csrf-token"];
+  const headerValue = Array.isArray(header) ? header[0] : header;
+  if (!constantTimeStringEqual(request.cookies[CSRF_COOKIE], headerValue)) {
+    void reply.code(403).send({ error: "csrf_failed" });
+    return false;
+  }
+  return true;
+}
+
+async function startSession(store: Storage, user: UserRecord, client: ClientKind, config: AppConfig) {
+  const token = createOpaqueToken();
+  const now = new Date();
+  const session = await store.createSession({ userId: user.id, tokenHash: hashOpaqueToken(token), client, createdAt: now, lastSeenAt: now, expiresAt: new Date(now.getTime() + config.sessionTtlMs), revokedAt: null });
+  return { token, session };
+}
+
+export function buildApp({ store, config }: { store: Storage; config: AppConfig }): FastifyInstance {
+  const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
+  const authRateWindow = new Map<string, { startedAt: number; count: number }>();
+  app.decorateRequest("auth", null);
+  void app.register(cookie);
+  void app.register(helmet);
+  void app.register(cors, { origin: config.webOrigin, credentials: true });
+  void app.register(rateLimit, { max: config.authRateLimitMax, timeWindow: "1 minute", keyGenerator: (request) => request.ip });
+
+  app.addHook("onRequest", async (request, reply) => {
+    if (!/^\/v1\/auth\/(register|login|password-reset\/request)$/.test(request.url)) return;
+    const now = Date.now();
+    const key = request.ip;
+    const current = authRateWindow.get(key);
+    if (!current || now - current.startedAt >= 60_000) {
+      authRateWindow.set(key, { startedAt: now, count: 1 });
+      return;
+    }
+    if (current.count >= config.authRateLimitMax) {
+      await reply.code(429).send({ error: "rate_limited" });
+      return;
+    }
+    current.count += 1;
+  });
+
+  app.addHook("preHandler", async (request) => {
+    request.auth = await authenticate(request, store);
+  });
+
+  app.get("/health", async () => ({ status: "ok", storage: config.storage }));
+
+  app.get("/v1/auth/csrf", async (_request, reply) => {
+    const token = createOpaqueToken(24);
+    csrfCookie(reply, token, config);
+    return { csrfToken: token };
+  });
+
+  app.post("/v1/auth/register", { config: { rateLimit: { max: config.authRateLimitMax, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const parsed = registerSchema.safeParse(request.body);
+    if (!parsed.success) return validationError(reply, parsed.error);
+    const input = parsed.data;
+    const existing = await store.findUserByEmail(input.email);
+    if (existing) return reply.code(409).send({ error: "email_unavailable" });
+    try {
+      const user = await store.createUser({ email: input.email, displayName: input.displayName, passwordHash: await hashPassword(input.password) });
+      const started = await startSession(store, user, input.client, config);
+      if (input.client === "web") sessionCookie(reply, started.token, config);
+      return reply.code(201).send({ user: publicUser(user), ...(input.client === "mobile" ? { sessionToken: started.token } : {}) });
+    } catch (error) {
+      if (error instanceof Error && error.message === "DUPLICATE_EMAIL") return reply.code(409).send({ error: "email_unavailable" });
+      throw error;
+    }
+  });
+
+  app.post("/v1/auth/login", { config: { rateLimit: { max: config.authRateLimitMax, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const parsed = loginSchema.safeParse(request.body);
+    if (!parsed.success) return validationError(reply, parsed.error);
+    const input = parsed.data;
+    const user = await store.findUserByEmail(input.email);
+    const valid = user ? await verifyPassword(input.password, user.passwordHash) : false;
+    if (!user || !valid) return reply.code(401).send({ error: "invalid_credentials" });
+    const started = await startSession(store, user, input.client, config);
+    if (input.client === "web") sessionCookie(reply, started.token, config);
+    return { user: publicUser(user), ...(input.client === "mobile" ? { sessionToken: started.token } : {}) };
+  });
+
+  app.get("/v1/auth/me", async (request, reply) => {
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    return { user: publicUser(auth.user), session: { expiresAt: auth.session.expiresAt } };
+  });
+
+  app.post("/v1/auth/logout", async (request, reply) => {
+    if (!requireCsrf(request, reply)) return;
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    await store.revokeSession(auth.session.id, new Date());
+    clearSessionCookie(reply, config);
+    return reply.code(204).send();
+  });
+
+  app.post("/v1/auth/sessions/revoke-all", async (request, reply) => {
+    if (!requireCsrf(request, reply)) return;
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    await store.revokeAllSessions(auth.user.id, new Date());
+    clearSessionCookie(reply, config);
+    return reply.code(204).send();
+  });
+
+  app.delete("/v1/auth/account", async (request, reply) => {
+    if (!requireCsrf(request, reply)) return;
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const parsed = accountDeleteSchema.safeParse(request.body);
+    if (!parsed.success) return validationError(reply, parsed.error);
+    if (!(await verifyPassword(parsed.data.password, auth.user.passwordHash))) return reply.code(403).send({ error: "invalid_password" });
+    await store.deleteUserAndPersonalData(auth.user.id);
+    clearSessionCookie(reply, config);
+    return reply.code(204).send();
+  });
+
+  app.post("/v1/auth/password-reset/request", async (request, reply) => {
+    const parsed = passwordResetRequestSchema.safeParse(request.body);
+    if (!parsed.success) return validationError(reply, parsed.error);
+    const user = await store.findUserByEmail(parsed.data.email);
+    if (user) {
+      const token = createOpaqueToken();
+      await store.createPasswordReset({ userId: user.id, tokenHash: hashOpaqueToken(token), expiresAt: new Date(Date.now() + 30 * 60 * 1_000), usedAt: null });
+    }
+    return reply.code(202).send({ message: "If the account exists, recovery instructions will be sent." });
+  });
+
+  app.post("/v1/auth/password-reset/confirm", async (request, reply) => {
+    const parsed = passwordResetConfirmSchema.safeParse(request.body);
+    if (!parsed.success) return validationError(reply, parsed.error);
+    const reset = await store.findActivePasswordReset(hashOpaqueToken(parsed.data.token), new Date());
+    if (!reset) return reply.code(400).send({ error: "invalid_or_expired_reset" });
+    await store.updatePassword(reset.userId, await hashPassword(parsed.data.password));
+    await store.consumePasswordReset(reset.id, new Date());
+    await store.revokeAllSessions(reset.userId, new Date());
+    return { message: "Password updated" };
+  });
+
+  app.get("/v1/conversations", async (request, reply) => {
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    return { conversations: await store.listConversations(auth.user.id) };
+  });
+
+  app.post("/v1/conversations", async (request, reply) => {
+    if (!requireCsrf(request, reply)) return;
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const parsed = conversationCreateSchema.safeParse(request.body);
+    if (!parsed.success) return validationError(reply, parsed.error);
+    const conversation = await store.createConversation({ ownerId: auth.user.id, title: parsed.data.title ?? `${parsed.data.sourceLanguage} to ${parsed.data.targetLanguage}`, sourceLanguage: parsed.data.sourceLanguage, targetLanguage: parsed.data.targetLanguage });
+    return reply.code(201).send({ conversation });
+  });
+
+  app.get<{ Params: { id: string } }>("/v1/conversations/:id", async (request, reply) => {
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const conversation = await store.findConversationForOwner(request.params.id, auth.user.id);
+    if (!conversation) return reply.code(404).send({ error: "conversation_not_found" });
+    return { conversation, messages: await store.listMessagesForConversation(conversation.id, auth.user.id) };
+  });
+
+  app.delete<{ Params: { id: string } }>("/v1/conversations/:id", async (request, reply) => {
+    if (!requireCsrf(request, reply)) return;
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const deleted = await store.deleteConversationForOwner(request.params.id, auth.user.id);
+    if (!deleted) return reply.code(404).send({ error: "conversation_not_found" });
+    return reply.code(204).send();
+  });
+
+  app.get<{ Params: { id: string } }>("/v1/conversations/:id/messages", async (request, reply) => {
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const conversation = await store.findConversationForOwner(request.params.id, auth.user.id);
+    if (!conversation) return reply.code(404).send({ error: "conversation_not_found" });
+    return { messages: await store.listMessagesForConversation(conversation.id, auth.user.id) };
+  });
+
+  app.post<{ Params: { id: string } }>("/v1/conversations/:id/messages", async (request, reply) => {
+    if (!requireCsrf(request, reply)) return;
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const conversation = await store.findConversationForOwner(request.params.id, auth.user.id);
+    if (!conversation) return reply.code(404).send({ error: "conversation_not_found" });
+    const parsed = messageCreateSchema.safeParse(request.body);
+    if (!parsed.success) return validationError(reply, parsed.error);
+    const message = await store.createMessage({ conversationId: conversation.id, ownerId: auth.user.id, ...parsed.data });
+    return reply.code(201).send({ message });
+  });
+
+  return app;
+}

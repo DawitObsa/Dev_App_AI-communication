@@ -1,7 +1,7 @@
 # System Architecture
 
-**Status:** M0 proposed architecture  
-**Scope:** Foundation for a modular, provider-independent, privacy-first communication platform.
+**Status:** M3 authentication and persistence implementation
+**Scope:** Foundation plus local, provider-independent authentication and conversation persistence. No external infrastructure is provisioned.
 
 ## 1. Architectural principles
 
@@ -45,7 +45,7 @@ docs/
   testing/
 ```
 
-The current workspace began empty and has no Git repository. The M1 web application, mobile application, `contracts`, and `design-tokens` packages now exist. The API and the remaining target packages are still planned and have not been fabricated.
+The M1 web application, mobile application, `contracts`, and `design-tokens` packages are preserved. `apps/api` and `packages/validation` now provide the first local backend slice. The language registry, AI adapters, WebSocket sessions, and remaining target packages remain planned.
 
 ## 3. Logical components
 
@@ -61,6 +61,17 @@ The current workspace began empty and has no Git repository. The M1 web applicat
 - WebSockets for live captions, conversation events, call signaling, participant state, and partial AI results.
 - Authentication, authorization, rate limits, consent checks, request validation, and audit events at the edge.
 - No provider credentials or privileged orchestration logic in clients.
+
+### M3 implemented API boundary
+
+- `apps/api` is a Fastify REST API with `/health`, authentication, account recovery initiation/confirmation, conversations, messages, and account deletion routes.
+- `packages/validation` owns Zod request schemas shared by the API and future clients.
+- `API_STORAGE=memory` is the default local/test store. `API_STORAGE=mongo` selects Mongoose models through `MONGODB_URI`; no Atlas cluster is created by this milestone.
+- Web clients use an opaque database-backed session in an `HttpOnly`, `SameSite=Lax` cookie. Cookie-authenticated mutations require a double-submit CSRF token.
+- Mobile clients use bearer presentation of an opaque session token stored through Expo SecureStore. Tokens are never password-derived or JWT claims.
+- Conversations and messages are always queried with the authenticated `ownerId`; cross-user access returns not-found semantics. Account deletion removes the user, sessions, reset records, conversations, and messages.
+- Passwords use Node's built-in `crypto.scrypt` with a per-password random salt. Password reset requests return a generic response and do not expose reset tokens because no email delivery provider has been approved.
+- Raw audio is absent from the persistence contracts and is not stored by default.
 
 ### Domain services
 
@@ -147,6 +158,6 @@ The registry is the source of truth for feature availability. Providers are repl
 - Administrative and data-governance actions are audited.
 - Export and deletion are explicit, authenticated, and verifiable.
 
-## 10. Delivery boundaries for M0
+## 10. Delivery boundaries for the current milestone
 
-M0 established documentation and decisions. M1 now adds UI foundations for web and mobile only. It does not claim that the API, database, AI providers, offline models, OCR, or calls are implemented.
+M0 established documentation and decisions. M1 adds UI foundations for web and mobile. The approved M3 slice now adds local authentication, ownership-scoped persistence boundaries, and an optional Mongoose adapter. It does not claim that AI providers, offline models, OCR, or calls are implemented.

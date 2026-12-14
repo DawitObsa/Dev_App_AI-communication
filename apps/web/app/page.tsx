@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { CAPABILITY_LABELS, LANGUAGE_OPTIONS, NAVIGATION_LABELS, type CapabilitySummary } from "@uac/contracts";
 import { DESIGN_TOKENS } from "@uac/design-tokens";
 import { ActionButton, Dialog, ScreenState, SurfaceCard } from "./components/primitives";
@@ -33,6 +34,7 @@ const oromo = LANGUAGE_OPTIONS.find((language) => language.code === "om");
 type ConversationPanel = "workspace" | "history" | "settings";
 
 export default function HomePage() {
+  const router = useRouter();
   const [activeItem, setActiveItem] = useState("Conversation");
   const [conversationPanel, setConversationPanel] = useState<ConversationPanel>("workspace");
   const [notice, setNotice] = useState<string | null>(null);
@@ -116,7 +118,7 @@ export default function HomePage() {
             <span className="foundation-badge">M1 foundation</span>
             <button
               className="avatar-button"
-              onClick={() => showNotice("Account and authentication are planned for M3.")}
+              onClick={() => router.push("/auth")}
               type="button"
               aria-label="Open account menu"
             >

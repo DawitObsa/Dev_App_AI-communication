@@ -1,0 +1,59 @@
+import mongoose, { type Model } from "mongoose";
+import type { ConversationRecord, MessageRecord, PasswordResetRecord, SessionRecord, UserRecord } from "./types.js";
+
+const { model, models, Schema } = mongoose;
+type Stored<T> = T & { _id: string };
+
+const userSchema = new Schema<Stored<UserRecord>>({
+  _id: { type: String, required: true },
+  email: { type: String, required: true, unique: true, index: true },
+  displayName: { type: String, required: true },
+  passwordHash: { type: String, required: true },
+}, { timestamps: true, versionKey: false });
+
+const sessionSchema = new Schema<Stored<SessionRecord>>({
+  _id: { type: String, required: true },
+  userId: { type: String, required: true, index: true },
+  tokenHash: { type: String, required: true, unique: true, index: true },
+  client: { type: String, enum: ["web", "mobile"], required: true },
+  createdAt: { type: Date, required: true },
+  lastSeenAt: { type: Date, required: true },
+  expiresAt: { type: Date, required: true, index: true },
+  revokedAt: { type: Date, default: null },
+}, { versionKey: false });
+
+const passwordResetSchema = new Schema<Stored<PasswordResetRecord>>({
+  _id: { type: String, required: true },
+  userId: { type: String, required: true, index: true },
+  tokenHash: { type: String, required: true, unique: true, index: true },
+  expiresAt: { type: Date, required: true },
+  usedAt: { type: Date, default: null },
+}, { versionKey: false });
+
+const conversationSchema = new Schema<Stored<ConversationRecord>>({
+  _id: { type: String, required: true },
+  ownerId: { type: String, required: true, index: true },
+  title: { type: String, required: true },
+  sourceLanguage: { type: String, required: true },
+  targetLanguage: { type: String, required: true },
+  createdAt: { type: Date, required: true },
+  updatedAt: { type: Date, required: true, index: true },
+}, { versionKey: false });
+
+const messageSchema = new Schema<Stored<MessageRecord>>({
+  _id: { type: String, required: true },
+  conversationId: { type: String, required: true, index: true },
+  ownerId: { type: String, required: true, index: true },
+  sourceLanguage: { type: String, required: true },
+  targetLanguage: { type: String, required: true },
+  originalText: { type: String, required: true },
+  translatedText: { type: String },
+  confidence: { type: Number, min: 0, max: 1 },
+  createdAt: { type: Date, required: true, index: true },
+}, { versionKey: false });
+
+export const UserModel: Model<Stored<UserRecord>> = (models.User as Model<Stored<UserRecord>> | undefined) ?? model<Stored<UserRecord>>("User", userSchema);
+export const SessionModel: Model<Stored<SessionRecord>> = (models.Session as Model<Stored<SessionRecord>> | undefined) ?? model<Stored<SessionRecord>>("Session", sessionSchema);
+export const PasswordResetModel: Model<Stored<PasswordResetRecord>> = (models.PasswordReset as Model<Stored<PasswordResetRecord>> | undefined) ?? model<Stored<PasswordResetRecord>>("PasswordReset", passwordResetSchema);
+export const ConversationModel: Model<Stored<ConversationRecord>> = (models.Conversation as Model<Stored<ConversationRecord>> | undefined) ?? model<Stored<ConversationRecord>>("Conversation", conversationSchema);
+export const MessageModel: Model<Stored<MessageRecord>> = (models.Message as Model<Stored<MessageRecord>> | undefined) ?? model<Stored<MessageRecord>>("Message", messageSchema);

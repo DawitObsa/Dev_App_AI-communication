@@ -1,6 +1,6 @@
 # Technology Decisions
 
-**Status:** M0 decision record; implementation approval remains milestone-gated.
+**Status:** M3 decision record; local implementation complete for the approved scope.
 
 ## ADR-0001 — Modular monorepo
 
@@ -61,3 +61,21 @@
 **Decision:** Treat ordinary cellular-call translation as a researched, device/OS/carrier-specific capability, not a baseline promise.  
 **Reason:** Application audio capture/injection and background/telecom behavior are platform- and policy-constrained.  
 **Acceptance evidence:** A future milestone must include documented experiments, supported-device matrix, consent/legal review, store-policy review, and a supported fallback.
+
+## ADR-0011 — scrypt passwords and opaque sessions
+
+**Decision:** Hash passwords with Node's built-in `crypto.scrypt` and use random opaque session tokens whose hashes are stored server-side. Web presents the token through an HTTP-only cookie; mobile stores it with Expo SecureStore.
+**Reason:** This avoids JWT revocation gaps, keeps credentials out of clients and logs, avoids a new native hashing dependency, and supports session expiration/revocation.
+**Constraint:** Recovery token delivery remains unimplemented until an approved email or equivalent provider is selected. Reset requests remain generic to avoid account enumeration.
+
+## ADR-0012 — Local-first persistence adapter
+
+**Decision:** Use an in-memory `Storage` implementation for local development and automated tests, with a Mongoose implementation selected explicitly by `API_STORAGE=mongo` and `MONGODB_URI`.
+**Reason:** The milestone can be developed and verified without creating Atlas infrastructure or incurring service costs, while preserving MongoDB Atlas as the intended primary database.
+**Constraint:** The MongoDB deletion path is multi-operation and needs a later transaction/backup-retention review before production use.
+
+## ADR-0013 — Ownership and privacy boundary
+
+**Decision:** Every conversation/message read and mutation requires an authenticated user and an owner-scoped repository query. Raw audio is excluded from the initial data model.
+**Reason:** Authorization must be enforced below the route handler and data minimization must be the default.
+**Constraint:** Group participants, exports, consent records, audit events, and encrypted local stores remain future milestones.

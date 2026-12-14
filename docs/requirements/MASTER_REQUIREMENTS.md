@@ -2,7 +2,7 @@
 
 **Working product name:** Universal AI Communication Platform  
 **Vision:** Understand every language. Preserve every meaning. Connect every voice.  
-**Status:** M0 baseline; requirements are preserved for review and future refinement.
+**Status:** M3 authentication/database milestone; all approved product requirements remain preserved, with implementation status called out below.
 
 ## 1. Product intent
 
@@ -193,11 +193,30 @@ The UI, API, routing layer, and documentation must consume this registry rather 
 
 M0 is limited to inspection, environment assessment, architecture, requirements, roadmap, security, and quality documentation. M1 must not begin until the user explicitly reviews and approves M0. New requirements must be added here with their approval status and rationale.
 
+## 5.1 M3 implementation status
+
+Implemented in this milestone:
+
+- Local REST authentication with validated registration/login, scrypt password hashing, opaque expiring sessions, session logout, and revoke-all.
+- Secure web cookie sessions with CSRF protection for cookie-authenticated mutations.
+- Mobile bearer sessions designed for Expo SecureStore.
+- User-owned conversations and messages with server-side authorization checks.
+- Account deletion that removes the user and associated session, recovery, conversation, and message records in the selected store.
+- Local in-memory persistence for development/tests and an optional Mongoose/MongoDB adapter without provisioning Atlas.
+- Security tests covering authentication, ownership authorization, CSRF, rate limiting, session expiry, session revocation, and deletion.
+
+Partial or planned:
+
+- Web and mobile auth screens are connected to the local API, but the existing M1 dashboard does not yet hydrate conversation history from the API.
+- Password recovery creates an expiring server-side record but does not deliver a token because no email provider is approved.
+- Production MongoDB transactions, backups, encryption/key management, audit events, exports, consent records, and operational monitoring require a later security/production review.
+- AI providers, speech, translation, offline models, camera/document processing, groups, and calls remain unimplemented and must continue to use replaceable adapters.
+
 ## 6. M1 implementation boundary
 
 The current M1 implementation is a UI foundation only:
 
 - Web and mobile navigation, layouts, language selection interfaces, conversation/history/settings/offline states, capability disclosures, and accessibility-oriented controls are implemented as UI foundations.
 - Shared language identifiers, capability status types, navigation terminology, and design tokens are implemented in shared packages.
-- Real translation, speech recognition, speech synthesis, calls, authentication, persistence, OCR, document processing, offline models, synchronization, and provider integrations remain planned.
+- Real translation, speech recognition, speech synthesis, calls, OCR, document processing, offline models, synchronization, and provider integrations remain planned. Authentication and baseline persistence now exist in the separate M3 slice described above.
 - Any screen that represents a future capability must visibly communicate its current status and milestone rather than simulate a working AI feature.
