@@ -21,6 +21,7 @@ Legend: `[x]` verified implementation, `[~]` partial or foundation, `[ ]` planne
 - [x] Owner-scoped conversation/message reads and writes.
 - [x] Sign-out, revoke-all, reauthenticated account deletion, and generic recovery request/confirmation UI.
 - [x] Local memory storage and optional Mongoose adapter.
+- [~] Credential-free production configuration validation and opt-in MongoDB integration test harness.
 - [ ] Verified local/Atlas MongoDB runtime tests.
 - [ ] MongoDB transactions, audit logging, data export, consent records, backups, restore drills, and incident runbooks.
 - [ ] Configurable retention and deletion propagation across future stores.

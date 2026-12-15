@@ -83,6 +83,8 @@ Known partials:
 
 - Local testing requires no environment file when using the safe default `API_STORAGE=memory`.
 - MongoDB persistence is prepared through the existing Mongoose adapter and documented configuration, but no MongoDB runtime test was claimed because MongoDB and Docker are unavailable locally.
+- Production configuration now refuses unsafe combinations: production requires `API_STORAGE=mongo`, `COOKIE_SECURE=true`, and an HTTPS `WEB_ORIGIN`.
+- Added compound owner/query indexes and an opt-in `pnpm --filter @uac/api test:mongo` integration harness. It skips without `MONGODB_TEST_URI` and has not been reported as passed.
 - Separate web/API deployment instructions, HTTPS cookie requirements, MongoDB requirements, backup controls, and approval gates are documented in `docs/deployment/MVP_DEPLOYMENT.md` and `docs/security/PRODUCTION_DATA_CONTROLS.md`.
 
 ## Environment evidence

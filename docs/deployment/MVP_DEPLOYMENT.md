@@ -79,3 +79,94 @@ No Android release build or Play Console publication was claimed because the req
 - Vercel account/deployment access.
 - Android signing and Play Console access.
 - Privacy policy, retention, consent, and support/incident ownership.
+
+## Step-by-step publication preparation
+
+These steps are a guide for the approved deployment window. They were not executed in this workspace.
+
+### 1. Prepare MongoDB Atlas privately
+
+1. Create or select an approved Atlas project and region after data-residency approval.
+2. Create a database user with only the permissions required for the application database.
+3. Restrict network access to the approved API host. Do not use `0.0.0.0/0` as a permanent rule.
+4. Copy the SRV connection string only into the API host's private environment settings.
+5. Use a dedicated test database first, then run the opt-in integration test:
+
+```powershell
+$env:MONGODB_TEST_URI = "<private-test-connection-string>"
+pnpm --filter @uac/api test:mongo
+Remove-Item Env:MONGODB_TEST_URI
+```
+
+The test creates temporary users with random email suffixes, verifies message persistence and owner isolation, then removes the test data. Without `MONGODB_TEST_URI`, the test is skipped and must not be reported as passed.
+
+### 2. Configure and deploy the API
+
+Deploy the existing API as an HTTPS Node.js service. The service command is:
+
+```powershell
+pnpm --filter @uac/api start
+```
+
+Set these private production variables:
+
+```env
+NODE_ENV=production
+API_HOST=0.0.0.0
+API_PORT=<platform-provided-port>
+API_STORAGE=mongo
+MONGODB_URI=<private-atlas-connection-string>
+WEB_ORIGIN=https://<vercel-web-domain>
+COOKIE_SECURE=true
+SESSION_TTL_DAYS=30
+AUTH_RATE_LIMIT_MAX=20
+TRANSLATION_PROVIDER_URL=
+TRANSLATION_PROVIDER_API_KEY=
+```
+
+The API now refuses to start in production unless MongoDB storage, HTTPS `WEB_ORIGIN`, and secure cookies are configured. Keep translation variables blank unless separately approved.
+
+After deployment, verify:
+
+```text
+GET https://<api-domain>/health
+GET https://<api-domain>/v1/capabilities
+```
+
+Expected health output includes `"status":"ok"` and `"storage":"mongo"`.
+
+### 3. Configure and deploy the web app to Vercel
+
+1. Import the GitHub repository `DawitObsa/Dev_App_AI-communication`.
+2. Select the `main` branch only after the API has passed its production smoke checks.
+3. Set the Vercel root directory to `apps/web`.
+4. Use the build command `pnpm --filter @uac/web build`.
+5. Set the build-time variable:
+
+```env
+NEXT_PUBLIC_API_BASE_URL=https://<api-domain>
+```
+
+6. Deploy the web application.
+7. Copy the final Vercel origin exactly into the API's `WEB_ORIGIN` value and redeploy/restart the API if it changed.
+
+### 4. Verify browser/API security
+
+From the deployed web origin, verify registration, login, conversation creation, message persistence, history, logout, and account security. Confirm in browser developer tools that:
+
+- `uac_session` is `HttpOnly`, `Secure`, `SameSite=Lax`, and scoped to `/`.
+- Mutating cookie-authenticated requests include the CSRF header.
+- No password, session token, reset token, MongoDB URI, or provider key appears in client bundles or logs.
+- API responses allow only the exact configured web origin and credentials.
+- Requests from an unrelated origin are rejected by CORS.
+- Restarting the API does not remove MongoDB-backed conversations.
+
+### 5. Publication gate
+
+Do not publish until the following evidence is recorded:
+
+- Atlas test passes with a private test URI.
+- Production API health reports MongoDB storage.
+- Web/API cross-origin authentication and CSRF checks pass over HTTPS.
+- Backup, restore, deletion, retention, privacy, and incident ownership are approved.
+- Android signing and release requirements are either completed or the initial publication scope is explicitly web-only.
