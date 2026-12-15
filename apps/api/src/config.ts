@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 const environmentSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   API_HOST: z.string().default("127.0.0.1"),
   API_PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
   API_STORAGE: z.enum(["memory", "mongo"]).default("memory"),
@@ -14,6 +15,7 @@ const environmentSchema = z.object({
 });
 
 export type AppConfig = {
+  nodeEnv: "development" | "test" | "production";
   host: string;
   port: number;
   storage: "memory" | "mongo";
@@ -31,7 +33,13 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   if (parsed.API_STORAGE === "mongo" && !parsed.MONGODB_URI) {
     throw new Error("MONGODB_URI is required when API_STORAGE=mongo");
   }
+  if (parsed.NODE_ENV === "production") {
+    if (parsed.API_STORAGE !== "mongo") throw new Error("API_STORAGE=mongo is required in production");
+    if (!parsed.COOKIE_SECURE) throw new Error("COOKIE_SECURE=true is required in production");
+    if (!parsed.WEB_ORIGIN.startsWith("https://")) throw new Error("WEB_ORIGIN must use HTTPS in production");
+  }
   return {
+    nodeEnv: parsed.NODE_ENV,
     host: parsed.API_HOST,
     port: parsed.API_PORT,
     storage: parsed.API_STORAGE,

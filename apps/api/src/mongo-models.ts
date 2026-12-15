@@ -39,6 +39,7 @@ const conversationSchema = new Schema<Stored<ConversationRecord>>({
   createdAt: { type: Date, required: true },
   updatedAt: { type: Date, required: true, index: true },
 }, { versionKey: false });
+conversationSchema.index({ ownerId: 1, updatedAt: -1 });
 
 const messageSchema = new Schema<Stored<MessageRecord>>({
   _id: { type: String, required: true },
@@ -51,6 +52,7 @@ const messageSchema = new Schema<Stored<MessageRecord>>({
   confidence: { type: Number, min: 0, max: 1 },
   createdAt: { type: Date, required: true, index: true },
 }, { versionKey: false });
+messageSchema.index({ ownerId: 1, conversationId: 1, createdAt: 1 });
 
 export const UserModel: Model<Stored<UserRecord>> = (models.User as Model<Stored<UserRecord>> | undefined) ?? model<Stored<UserRecord>>("User", userSchema);
 export const SessionModel: Model<Stored<SessionRecord>> = (models.Session as Model<Stored<SessionRecord>> | undefined) ?? model<Stored<SessionRecord>>("Session", sessionSchema);

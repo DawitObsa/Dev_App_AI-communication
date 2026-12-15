@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { loadConfig } from "./config.js";
+
+describe("API environment configuration", () => {
+  it("keeps local development on the memory store by default", () => {
+    const config = loadConfig({});
+    expect(config.nodeEnv).toBe("development");
+    expect(config.storage).toBe("memory");
+    expect(config.cookieSecure).toBe(false);
+  });
+
+  it("requires MongoDB and secure HTTPS cookies for production", () => {
+    expect(() => loadConfig({ NODE_ENV: "production", API_STORAGE: "memory", COOKIE_SECURE: "true", WEB_ORIGIN: "https://app.example.com" })).toThrow("API_STORAGE=mongo");
+    expect(() => loadConfig({ NODE_ENV: "production", API_STORAGE: "mongo", MONGODB_URI: "mongodb://test", COOKIE_SECURE: "false", WEB_ORIGIN: "https://app.example.com" })).toThrow("COOKIE_SECURE=true");
+    expect(() => loadConfig({ NODE_ENV: "production", API_STORAGE: "mongo", MONGODB_URI: "mongodb://test", COOKIE_SECURE: "true", WEB_ORIGIN: "http://localhost:3000" })).toThrow("WEB_ORIGIN must use HTTPS");
+  });
+
+  it("accepts a credential-free production-shaped configuration", () => {
+    const config = loadConfig({ NODE_ENV: "production", API_STORAGE: "mongo", MONGODB_URI: "mongodb://test", COOKIE_SECURE: "true", WEB_ORIGIN: "https://app.example.com" });
+    expect(config.nodeEnv).toBe("production");
+    expect(config.storage).toBe("mongo");
+    expect(config.cookieSecure).toBe(true);
+  });
+});
