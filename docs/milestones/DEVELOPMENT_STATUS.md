@@ -1,8 +1,8 @@
 # Development Status
 
 **Date:** 2026-12-15
-**Current milestone:** Weekend MVP audit and text-translation adapter
-**State:** Audit matrix completed. No-cost translation adapter implemented and verified; provider activation and Vercel deployment remain blocked pending credentials and approval.
+**Current milestone:** MVP web stabilization and publication preparation
+**State:** Web audit and approved UX improvements completed. No-cost translation adapter remains disabled by default; provider activation, MongoDB runtime verification, and public deployment remain blocked pending approval and infrastructure.
 
 ## What was inspected
 
@@ -30,7 +30,7 @@ Implemented:
 
 Known partials:
 
-- The M1 dashboard does not yet load remote conversation history; the API ownership boundary is ready for that client integration.
+- The web and mobile dashboards load owner-scoped conversation history through the API; memory storage resets when the API restarts.
 - Password recovery intentionally does not email or reveal reset tokens; no delivery provider has been approved.
 - MongoDB deletion is multi-operation and needs production transaction/backup review. Export, audit events, consent records, and encrypted offline stores remain future work.
 - AI, speech, translation, raw-audio processing, offline models, OCR/documents, groups, and calls are not implemented or simulated.
@@ -68,6 +68,22 @@ Known partials:
 - The existing M0, M1, M3, and M2 registry implementations are preserved.
 - No translation, speech, OCR, offline, calling, or deployment credential was found in source or environment configuration.
 - The API and web development servers can run locally with memory storage; MongoDB and native Android build dependencies are unavailable on this computer.
+
+## MVP web audit and approved improvements
+
+- Full web feature-by-feature status is recorded in `docs/milestones/WEB_MVP_AUDIT.md`.
+- Language source/target selection and swapping now update the active conversation pair and capability status.
+- Conversation history search, refresh, no-match, loading, and retryable error states are functional.
+- Original-text visibility and save-confirmation settings now affect the current conversation session; future repair preference remains explicitly unconnected.
+- Account security and deletion links now point to the existing authenticated account screen; data export remains planned.
+- Responsive browser layout and accessibility foundations were preserved and improved without starting M4 or M5.
+- Web verification passed on commit `7011596`: typecheck, ESLint, 3 tests, production build, and diff validation.
+
+## Local persistence and deployment preparation
+
+- Local testing requires no environment file when using the safe default `API_STORAGE=memory`.
+- MongoDB persistence is prepared through the existing Mongoose adapter and documented configuration, but no MongoDB runtime test was claimed because MongoDB and Docker are unavailable locally.
+- Separate web/API deployment instructions, HTTPS cookie requirements, MongoDB requirements, backup controls, and approval gates are documented in `docs/deployment/MVP_DEPLOYMENT.md` and `docs/security/PRODUCTION_DATA_CONTROLS.md`.
 
 ## Environment evidence
 

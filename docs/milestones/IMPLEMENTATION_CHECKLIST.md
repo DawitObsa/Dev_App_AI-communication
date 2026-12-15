@@ -27,18 +27,18 @@ Legend: `[x]` verified implementation, `[~]` partial or foundation, `[ ]` planne
 
 ## M2 language and capability registry
 
-- [ ] Language identity, scripts, directionality, dialect metadata, and region metadata.
-- [ ] Capability state per language/direction/model: available, limited, experimental, not-configured, planned, unavailable, retired.
-- [ ] Provider/model evidence, evaluation date, constraints, licensing, device and network requirements.
-- [ ] Registry API and registry-driven web/mobile presentation.
-- [ ] Tests preventing unsupported capabilities from being advertised.
+- [x] Language identity, scripts, directionality, dialect metadata, and region metadata foundation.
+- [~] Capability state per language/direction/model: registry fields and conservative states exist; verified provider/model evidence is still missing.
+- [~] Provider/model evidence, evaluation date, constraints, licensing, device and network requirements fields exist; evidence is not populated.
+- [x] Registry API and registry-driven web/mobile presentation foundation.
+- [x] Tests and UI rules preventing unsupported capabilities from being advertised as available.
 
 ## Translation and AI adapters
 
-- [ ] Provider-neutral translation, speech recognition, speech synthesis, OCR, and local-model ports.
-- [ ] Server-only provider credentials, timeouts, retries, quotas, health, structured errors, and cost telemetry.
+- [~] Provider-neutral translation port and server adapter exist; speech recognition, speech synthesis, OCR, and local-model ports remain planned.
+- [~] Server-only translation credentials, timeout handling, and structured errors exist; retries, quotas, health, and cost telemetry remain planned.
 - [ ] [!] Provider selection and cost approval before any external API activation.
-- [ ] Text translation with source/target language, confidence, alternatives, terminology, and context.
+- [~] Text translation request/response contract and web/mobile action exist; live provider verification, confidence, alternatives, terminology, and context remain unavailable.
 - [ ] Smart repair for uncertainty, ambiguity, names, idioms, corrections, and non-fabrication.
 
 ## Voice communication

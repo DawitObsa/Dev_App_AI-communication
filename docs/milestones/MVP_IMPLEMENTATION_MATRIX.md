@@ -1,19 +1,19 @@
 # Weekend MVP Implementation Matrix
 
 **Audit date:** 2026-12-15  
-**Audited commit:** `16c3dd6`
+**Audited commit:** `7011596`
 
 Status meanings: **Fully implemented and verified**, **Partially implemented**, **Not implemented**, **Blocked**.
 
 | Capability | Status | Evidence / limitation |
 |---|---|---|
 | M0 architecture, requirements, roadmap | Fully implemented and verified | Architecture, requirements, checklist, execution plan, security and quality documents exist. |
-| M1 web UI | Fully implemented and verified | Next.js dashboard, responsive states, language selection, history/settings/offline UI; production build passes. |
+| M1 web UI | Fully implemented and verified | Next.js dashboard, responsive states, functional language selection/swap, searchable history, settings/account links, honest unavailable states; production build passes. |
 | M1 Expo mobile UI | Fully implemented and verified | Expo Router Android/iOS/web-targeted screens; TypeScript/lint/tests/config/export pass. Native device builds not run. |
 | Authentication and accounts | Fully implemented and verified | scrypt, opaque sessions, HTTP-only web cookies, CSRF, SecureStore, sign-out, revoke-all, deletion, recovery request/confirmation. |
 | Persistent conversation/message API | Fully implemented and verified locally | Owner-scoped API and memory store tests pass. Mongoose adapter exists but MongoDB runtime is not available locally. |
 | Capability/language registry | Fully implemented and verified for M2 foundation | Seven languages, 42 directions, scripts/dialects/status/evidence fields, API endpoint and client consumers. No AI capability is marked available. |
-| Real multilingual text translation | Partially implemented | Authenticated configurable server-side LibreTranslate-compatible adapter and web/mobile actions are implemented; live verification is blocked until a provider endpoint/credentials are approved and configured. |
+| Real multilingual text translation | Partially implemented | Authenticated configurable server-side LibreTranslate-compatible adapter and web/mobile actions are implemented; live verification is blocked until a provider endpoint/credentials are approved and configured. The UI intentionally reports `translation_not_configured` without fabricating output. |
 | Afaan Oromoo and Amharic translation quality | Blocked | Requires a verified provider/model evaluation for each direction; no unsupported claim is made. |
 | Speech-to-text | Not implemented | Provider adapter and runtime integration remain future work. |
 | Text-to-speech | Not implemented | Provider adapter and runtime integration remain future work. |
