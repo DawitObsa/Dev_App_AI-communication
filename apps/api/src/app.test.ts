@@ -4,6 +4,7 @@ import type { AppConfig } from "./config.js";
 import { MemoryStore } from "./memory-store.js";
 
 const config: AppConfig = {
+  nodeEnv: "test",
   host: "127.0.0.1",
   port: 4000,
   storage: "memory",
