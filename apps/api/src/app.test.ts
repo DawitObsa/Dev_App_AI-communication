@@ -42,6 +42,25 @@ describe("authentication and persistence boundaries", () => {
     await app.close();
   });
 
+  it("does not fabricate translation when no provider is configured", async () => {
+    const app = buildApp({ store: new MemoryStore(), config });
+    const registered = await register(app, "translation-unconfigured@example.com", "mobile");
+    const response = await app.inject({ method: "POST", url: "/v1/translate", headers: { authorization: `Bearer ${registered.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om", text: "Hello" } });
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error).toBe("translation_not_configured");
+    await app.close();
+  });
+
+  it("uses an injected provider adapter without exposing provider credentials", async () => {
+    const app = buildApp({ store: new MemoryStore(), config, translator: { translate: async (input) => ({ text: "Akkam", sourceLanguage: input.sourceLanguage, targetLanguage: input.targetLanguage, provider: "test-adapter" }) } });
+    const registered = await register(app, "translation-configured@example.com", "mobile");
+    const response = await app.inject({ method: "POST", url: "/v1/translate", headers: { authorization: `Bearer ${registered.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om", text: "Hello" } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().translation).toEqual({ text: "Akkam", sourceLanguage: "ar", targetLanguage: "om", provider: "test-adapter" });
+    expect(response.body).not.toContain("api_key");
+    await app.close();
+  });
+
   it("registers, authenticates, and revokes an opaque session", async () => {
     const app = buildApp({ store: new MemoryStore(), config });
     const registered = await register(app, "one@example.com", "mobile");

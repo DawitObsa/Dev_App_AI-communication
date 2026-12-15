@@ -4,10 +4,11 @@ import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { registrySnapshot } from "@uac/language-registry";
-import { accountDeleteSchema, conversationCreateSchema, loginSchema, messageCreateSchema, passwordResetConfirmSchema, passwordResetRequestSchema, registerSchema } from "@uac/validation";
+import { accountDeleteSchema, conversationCreateSchema, loginSchema, messageCreateSchema, passwordResetConfirmSchema, passwordResetRequestSchema, registerSchema, translationRequestSchema } from "@uac/validation";
 import type { AppConfig } from "./config.js";
 import { hashOpaqueToken, hashPassword, constantTimeStringEqual, createOpaqueToken, verifyPassword } from "./security.js";
 import type { AuthContext, ClientKind, Storage, UserRecord } from "./types.js";
+import { createTranslator, TranslationProviderError, type Translator } from "./translation.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -81,7 +82,7 @@ async function startSession(store: Storage, user: UserRecord, client: ClientKind
   return { token, session };
 }
 
-export function buildApp({ store, config }: { store: Storage; config: AppConfig }): FastifyInstance {
+export function buildApp({ store, config, translator = createTranslator(config) }: { store: Storage; config: AppConfig; translator?: Translator | null }): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
   const authRateWindow = new Map<string, { startedAt: number; count: number }>();
   app.decorateRequest("auth", null);
@@ -113,6 +114,20 @@ export function buildApp({ store, config }: { store: Storage; config: AppConfig 
   app.get("/health", async () => ({ status: "ok", storage: config.storage }));
 
   app.get("/v1/capabilities", async () => registrySnapshot());
+
+  app.post("/v1/translate", async (request, reply) => {
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const parsed = translationRequestSchema.safeParse(request.body);
+    if (!parsed.success) return validationError(reply, parsed.error);
+    if (!translator) return reply.code(503).send({ error: "translation_not_configured", message: "No approved translation provider is configured on the server." });
+    try {
+      return { translation: await translator.translate(parsed.data) };
+    } catch (error) {
+      if (error instanceof TranslationProviderError) return reply.code(502).send({ error: error.code, message: error.message });
+      throw error;
+    }
+  });
 
   app.get("/v1/auth/csrf", async (_request, reply) => {
     const token = createOpaqueToken(24);

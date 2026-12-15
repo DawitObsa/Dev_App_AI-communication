@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 export type MobileUser = { id: string; email: string; displayName: string; createdAt: string };
 export type Conversation = { id: string; title: string; sourceLanguage: string; targetLanguage: string; createdAt: string; updatedAt: string };
 export type Message = { id: string; conversationId: string; sourceLanguage: string; targetLanguage: string; originalText: string; translatedText?: string; confidence?: number; createdAt: string };
+export type Translation = { text: string; sourceLanguage: string; targetLanguage: string; provider: string; model?: string; confidence?: number };
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 const SESSION_KEY = "uac_session";
 
@@ -45,8 +46,12 @@ export async function createConversation(input: { sourceLanguage: string; target
   return (await request<{ conversation: Conversation }>("/v1/conversations", { method: "POST", body: JSON.stringify(input) })).conversation;
 }
 
-export async function createMessage(conversationId: string, input: { sourceLanguage: string; targetLanguage: string; originalText: string }): Promise<Message> {
+export async function createMessage(conversationId: string, input: { sourceLanguage: string; targetLanguage: string; originalText: string; translatedText?: string }): Promise<Message> {
   return (await request<{ message: Message }>(`/v1/conversations/${encodeURIComponent(conversationId)}/messages`, { method: "POST", body: JSON.stringify(input) })).message;
+}
+
+export async function translateText(input: { sourceLanguage: string; targetLanguage: string; text: string }): Promise<Translation> {
+  return (await request<{ translation: Translation }>("/v1/translate", { method: "POST", body: JSON.stringify(input) })).translation;
 }
 
 export async function signOut(): Promise<void> {

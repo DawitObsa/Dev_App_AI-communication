@@ -50,7 +50,14 @@ export const messageCreateSchema = z
   })
   .strict();
 
+export const translationRequestSchema = z.object({
+  sourceLanguage: z.string().trim().min(2).max(12),
+  targetLanguage: z.string().trim().min(2).max(12),
+  text: z.string().trim().min(1).max(20_000),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ConversationCreateInput = z.infer<typeof conversationCreateSchema>;
 export type MessageCreateInput = z.infer<typeof messageCreateSchema>;
+export type TranslationRequestInput = z.infer<typeof translationRequestSchema>;

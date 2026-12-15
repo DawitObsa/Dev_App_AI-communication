@@ -1,8 +1,8 @@
 # Development Status
 
 **Date:** 2026-12-15
-**Current milestone:** M2 — language registry and capability truth
-**State:** M2 registry foundation implemented and awaiting phase review. M3 remains implemented; M4 has not started.
+**Current milestone:** Weekend MVP audit and text-translation adapter
+**State:** Audit matrix completed. No-cost translation adapter implemented and verified; provider activation and Vercel deployment remain blocked pending credentials and approval.
 
 ## What was inspected
 
@@ -52,6 +52,22 @@ Known partials:
 - Added public `GET /v1/capabilities` registry endpoint.
 - Updated web and mobile capability displays to consume the shared registry instead of duplicating static capability assumptions.
 - No provider, model, external service, or paid capability is marked available.
+
+## Weekend MVP translation slice
+
+- Added authenticated `POST /v1/translate` with strict validation and owner-session authentication.
+- Added a server-only LibreTranslate-compatible adapter with timeout, provider failure handling, and structured results.
+- Added web and mobile “Translate & save” actions; no translation fallback or hardcoded result exists.
+- When no provider endpoint is configured, the API returns `503 translation_not_configured`.
+- Added API adapter/provider tests; live provider verification remains blocked until an approved endpoint and credentials exist.
+- Deployment instructions and release blockers are documented in `docs/deployment/MVP_DEPLOYMENT.md`.
+
+## Weekend MVP audit
+
+- Feature-by-feature status is recorded in `docs/milestones/MVP_IMPLEMENTATION_MATRIX.md`.
+- The existing M0, M1, M3, and M2 registry implementations are preserved.
+- No translation, speech, OCR, offline, calling, or deployment credential was found in source or environment configuration.
+- The API and web development servers can run locally with memory storage; MongoDB and native Android build dependencies are unavailable on this computer.
 
 ## Environment evidence
 

@@ -26,6 +26,8 @@ The API health endpoint is `http://127.0.0.1:4000/health`. The web app uses `htt
 
 MongoDB is optional and is not provisioned by this repository. To use a private local or approved Atlas URI, set `API_STORAGE=mongo` and `MONGODB_URI` in `apps/api/.env`. Never commit `.env` files or credentials. MongoDB Atlas remains an intended future primary database, not a requirement for this milestone.
 
+Real translation is provider-configurable and disabled by default. To connect an approved LibreTranslate-compatible server, set `TRANSLATION_PROVIDER_URL` and optionally `TRANSLATION_PROVIDER_API_KEY` in the private API environment. The API returns `503 translation_not_configured` when these values are absent; it never returns a fake translation.
+
 For the mobile app specifically:
 
 ```text

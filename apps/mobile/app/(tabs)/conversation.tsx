@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { DESIGN_TOKENS } from "@uac/design-tokens";
-import { createConversation, createMessage, getConversation, listConversations, signedInUser, type Conversation, type Message, type MobileUser } from "../../src/api-client";
+import { createConversation, createMessage, getConversation, listConversations, signedInUser, translateText, type Conversation, type Message, type MobileUser } from "../../src/api-client";
 import { Card, Screen, ScreenState, SectionLabel } from "../../src/ui";
 
 export default function ConversationScreen() {
@@ -33,7 +33,7 @@ export default function ConversationScreen() {
     }
   }
 
-  async function saveMessage() {
+  async function saveMessage(withTranslation = false) {
     if (!user) {
       router.push("/auth" as never);
       return;
@@ -46,7 +46,8 @@ export default function ConversationScreen() {
     setBusy(true); setError(null);
     try {
       const activeConversation = conversation ?? await createConversation({ sourceLanguage: "ar", targetLanguage: "om" });
-      const message = await createMessage(activeConversation.id, { sourceLanguage: "ar", targetLanguage: "om", originalText });
+      const translation = withTranslation ? await translateText({ sourceLanguage: "ar", targetLanguage: "om", text: originalText }) : null;
+      const message = await createMessage(activeConversation.id, { sourceLanguage: "ar", targetLanguage: "om", originalText, ...(translation ? { translatedText: translation.text } : {}) });
       setConversation(activeConversation);
       setMessages((current) => [...current, message]);
       setMessageText("");
@@ -74,9 +75,9 @@ export default function ConversationScreen() {
       {loading ? <ScreenState icon="…" title="Loading your workspace" description="Checking your authenticated session and saved conversations." /> : !user ? <ScreenState icon="◌" title="Sign in to save conversations" description="Your history is private and only available to the authenticated account that owns it." status="unavailable" action={{ label: "Open sign in", onPress: () => router.push("/auth" as never) }} /> : <Card style={styles.editorCard}>
         <SectionLabel>{conversation ? conversation.title : "New conversation"}</SectionLabel>
         <TextInput accessibilityLabel="Message to save" multiline value={messageText} onChangeText={setMessageText} placeholder="Type a message to save securely…" placeholderTextColor={DESIGN_TOKENS.colors.softMuted} style={styles.input} />
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void saveMessage()} style={({ pressed }) => [styles.saveButton, pressed && styles.pressed, busy && styles.disabled]}><Text style={styles.saveButtonText}>{busy ? "Saving…" : "Save message"}</Text></Pressable>
+        <View style={styles.buttonRow}><Pressable accessibilityRole="button" disabled={busy} onPress={() => void saveMessage(false)} style={({ pressed }) => [styles.saveButton, pressed && styles.pressed, busy && styles.disabled]}><Text style={styles.saveButtonText}>{busy ? "Saving…" : "Save original"}</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={() => void saveMessage(true)} style={({ pressed }) => [styles.translateButton, pressed && styles.pressed, busy && styles.disabled]}><Text style={styles.translateButtonText}>Translate & save</Text></Pressable></View>
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        {messages.length > 0 ? <View style={styles.messageList}>{messages.map((message) => <View key={message.id} style={styles.message}><Text style={styles.messageLabel}>Original text</Text><Text style={styles.messageText}>{message.originalText}</Text></View>)}</View> : <Text style={styles.empty}>No messages saved in this conversation yet.</Text>}
+        {messages.length > 0 ? <View style={styles.messageList}>{messages.map((message) => <View key={message.id} style={styles.message}><Text style={styles.messageLabel}>Original text</Text><Text style={styles.messageText}>{message.originalText}</Text>{message.translatedText ? <><Text style={styles.messageLabel}>Translation</Text><Text style={styles.messageText}>{message.translatedText}</Text></> : null}</View>)}</View> : <Text style={styles.empty}>No messages saved in this conversation yet.</Text>}
       </Card>}
       <Card style={styles.noteCard}>
         <Text style={styles.noteTitle}>Conversation repair</Text>
@@ -97,8 +98,11 @@ const styles = StyleSheet.create({
   pairHint: { color: DESIGN_TOKENS.colors.softMuted, fontSize: 11, lineHeight: 16, marginTop: 14 },
   editorCard: { marginTop: 14 },
   input: { minHeight: 96, borderWidth: 1, borderColor: DESIGN_TOKENS.colors.line, borderRadius: 8, padding: 12, color: DESIGN_TOKENS.colors.ink, backgroundColor: "#fbfcfa", fontSize: 14, textAlignVertical: "top" },
-  saveButton: { minHeight: 46, marginTop: 12, borderRadius: 8, backgroundColor: DESIGN_TOKENS.colors.greenDeep, alignItems: "center", justifyContent: "center" },
+  buttonRow: { gap: 8, marginTop: 12 },
+  saveButton: { minHeight: 46, borderRadius: 8, backgroundColor: DESIGN_TOKENS.colors.greenDeep, alignItems: "center", justifyContent: "center" },
   saveButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" },
+  translateButton: { minHeight: 44, borderRadius: 8, borderWidth: 1, borderColor: "#dce8df", backgroundColor: "#f9fcf9", alignItems: "center", justifyContent: "center" },
+  translateButtonText: { color: DESIGN_TOKENS.colors.green, fontSize: 13, fontWeight: "700" },
   pressed: { opacity: .72 }, disabled: { opacity: .55 },
   error: { marginTop: 10, padding: 10, borderRadius: 8, color: "#8b5f4f", backgroundColor: "#fff5f0", fontSize: 12, lineHeight: 18 },
   empty: { color: DESIGN_TOKENS.colors.softMuted, fontSize: 12, lineHeight: 18, marginTop: 14 },

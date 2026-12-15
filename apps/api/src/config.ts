@@ -9,6 +9,8 @@ const environmentSchema = z.object({
   COOKIE_SECURE: z.enum(["true", "false"]).default("false").transform((value: "true" | "false") => value === "true"),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1_000).default(20),
+  TRANSLATION_PROVIDER_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
+  TRANSLATION_PROVIDER_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().min(1).optional()),
 });
 
 export type AppConfig = {
@@ -20,6 +22,8 @@ export type AppConfig = {
   cookieSecure: boolean;
   sessionTtlMs: number;
   authRateLimitMax: number;
+  translationProviderUrl?: string;
+  translationProviderApiKey?: string;
 };
 
 export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -36,5 +40,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     cookieSecure: parsed.COOKIE_SECURE,
     sessionTtlMs: parsed.SESSION_TTL_DAYS * 24 * 60 * 60 * 1_000,
     authRateLimitMax: parsed.AUTH_RATE_LIMIT_MAX,
+    translationProviderUrl: parsed.TRANSLATION_PROVIDER_URL,
+    translationProviderApiKey: parsed.TRANSLATION_PROVIDER_API_KEY,
   };
 }

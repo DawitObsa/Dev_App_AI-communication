@@ -6,7 +6,7 @@ import { LANGUAGE_OPTIONS, NAVIGATION_LABELS, type CapabilitySummary } from "@ua
 import { DESIGN_TOKENS } from "@uac/design-tokens";
 import { getCapabilitySummaries } from "@uac/language-registry";
 import { ActionButton, Dialog, ScreenState, SurfaceCard } from "./components/primitives";
-import { createConversation, createMessage, currentUser, getConversation, listConversations, type Conversation, type Message, type PublicUser } from "./lib/api-client";
+import { createConversation, createMessage, currentUser, getConversation, listConversations, translateText, type Conversation, type Message, type PublicUser } from "./lib/api-client";
 
 type NavItem = {
   label: string;
@@ -86,7 +86,7 @@ export default function HomePage() {
     }
   };
 
-  const saveMessage = async () => {
+  const saveMessage = async (withTranslation = false) => {
     if (!user) {
       router.push("/auth");
       return;
@@ -103,11 +103,12 @@ export default function HomePage() {
         setSelectedConversation(conversation);
         setConversations((current) => [conversation, ...current]);
       }
-      const response = await createMessage(conversation.id, { sourceLanguage: "ar", targetLanguage: "om", originalText });
+      const translation = withTranslation ? await translateText({ sourceLanguage: "ar", targetLanguage: "om", text: originalText }) : null;
+      const response = await createMessage(conversation.id, { sourceLanguage: "ar", targetLanguage: "om", originalText, ...(translation ? { translatedText: translation.translation.text } : {}) });
       setMessages((current) => [...current, response.message]);
       setMessageText("");
       await refreshHistory();
-      showNotice("Conversation saved securely. Translation is not connected yet.");
+      showNotice(withTranslation ? "Translated conversation saved securely." : "Original message saved securely.");
     } catch (error) {
       showNotice(error instanceof Error ? error.message : "Unable to save this conversation.");
     } finally {
@@ -253,11 +254,12 @@ export default function HomePage() {
                 {user ? <>
                   <textarea className="conversation-input" aria-label="Message to save" value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Type a message to save securely…" rows={3} />
                   <div className="conversation-actions">
-                    <button className="secondary-button" disabled={savingMessage} onClick={() => void saveMessage()} type="button">
-                      <span aria-hidden="true">↗</span> {savingMessage ? "Saving…" : "Save message"}
+                    <button className="secondary-button" disabled={savingMessage} onClick={() => void saveMessage(false)} type="button">
+                      <span aria-hidden="true">↗</span> {savingMessage ? "Saving…" : "Save original"}
                     </button>
+                    <button className="text-button" disabled={savingMessage} onClick={() => void saveMessage(true)} type="button">Translate & save <span aria-hidden="true">→</span></button>
                   </div>
-                  {messages.length > 0 ? <div className="saved-message-list" aria-label="Saved messages">{messages.map((message) => <p key={message.id}><strong>You</strong>{message.originalText}</p>)}</div> : null}
+                  {messages.length > 0 ? <div className="saved-message-list" aria-label="Saved messages">{messages.map((message) => <p key={message.id}><strong>You</strong>{message.originalText}{message.translatedText ? <><strong>Translation</strong>{message.translatedText}</> : null}</p>)}</div> : null}
                 </> : <button className="secondary-button" onClick={() => router.push("/auth")} type="button">Sign in to continue</button>}
                 {user ? <div className="conversation-actions">
                   <button className="text-button" onClick={() => showNotice("Push-to-talk is reserved for M5, after a verified speech provider is connected.")} type="button">

@@ -25,6 +25,8 @@ export type Message = {
   createdAt: string;
 };
 
+export type Translation = { text: string; sourceLanguage: string; targetLanguage: string; provider: string; model?: string; confidence?: number };
+
 type AuthResponse = { user: PublicUser; sessionToken?: string };
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
@@ -74,8 +76,12 @@ export function createConversation(input: { sourceLanguage: string; targetLangua
   return mutate<{ conversation: Conversation }>("/v1/conversations", input);
 }
 
-export function createMessage(conversationId: string, input: { sourceLanguage: string; targetLanguage: string; originalText: string }): Promise<{ message: Message }> {
+export function createMessage(conversationId: string, input: { sourceLanguage: string; targetLanguage: string; originalText: string; translatedText?: string }): Promise<{ message: Message }> {
   return mutate<{ message: Message }>(`/v1/conversations/${encodeURIComponent(conversationId)}/messages`, input);
+}
+
+export function translateText(input: { sourceLanguage: string; targetLanguage: string; text: string }): Promise<{ translation: Translation }> {
+  return request<{ translation: Translation }>("/v1/translate", { method: "POST", body: JSON.stringify(input) });
 }
 
 export async function deleteConversation(id: string): Promise<void> {
