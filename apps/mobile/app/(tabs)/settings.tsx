@@ -1,8 +1,35 @@
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { DESIGN_TOKENS } from "@uac/design-tokens";
+import { deleteAccount, revokeAllSessions, signOut, signedInUser, type MobileUser } from "../../src/api-client";
 import { Card, Screen, SectionLabel } from "../../src/ui";
 
 export default function SettingsScreen() {
+  const [user, setUser] = useState<MobileUser | null>(null);
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { void signedInUser().then(setUser); }, []);
+
+  async function runSignOut() {
+    setBusy(true); setMessage(null);
+    try { await signOut(); router.replace("/" as never); } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to sign out."); } finally { setBusy(false); }
+  }
+
+  async function runRevokeAll() {
+    setBusy(true); setMessage(null);
+    try { await revokeAllSessions(); router.replace("/" as never); } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to revoke sessions."); } finally { setBusy(false); }
+  }
+
+  async function runDelete() {
+    if (confirmation !== "DELETE") { setMessage("Type DELETE to confirm account removal."); return; }
+    setBusy(true); setMessage(null);
+    try { await deleteAccount(password); router.replace("/" as never); } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to delete the account."); } finally { setBusy(false); }
+  }
+
   return (
     <Screen>
       <Text style={styles.eyebrow}>Translation settings</Text>
@@ -13,6 +40,20 @@ export default function SettingsScreen() {
         <SettingRow label="Show original captions" description="Keep source speech visible beside translations." enabled />
         <SettingRow label="Ask before saving history" description="Require a choice before a conversation is stored." enabled />
         <SettingRow label="Use context repair prompts" description="Flag ambiguity instead of guessing." enabled />
+      </Card>
+      <Card style={styles.card}>
+        <SectionLabel>Account and privacy</SectionLabel>
+        {user ? <>
+          <Text style={styles.accountText}>Signed in as {user.email}</Text>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void runSignOut()} style={styles.accountButton}><Text style={styles.accountButtonText}>Sign out</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void runRevokeAll()} style={styles.accountButton}><Text style={styles.accountButtonText}>Revoke all sessions</Text></Pressable>
+          <Text style={styles.deleteTitle}>Delete account</Text>
+          <Text style={styles.deleteDescription}>Re-enter your password and type DELETE to remove your account and associated personal data.</Text>
+          <TextInput accessibilityLabel="Current password" secureTextEntry value={password} onChangeText={setPassword} placeholder="Current password" placeholderTextColor={DESIGN_TOKENS.colors.softMuted} style={styles.accountInput} />
+          <TextInput accessibilityLabel="Delete confirmation" value={confirmation} onChangeText={setConfirmation} placeholder="Type DELETE" placeholderTextColor={DESIGN_TOKENS.colors.softMuted} style={styles.accountInput} />
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void runDelete()} style={styles.deleteButton}><Text style={styles.deleteButtonText}>Delete personal data</Text></Pressable>
+        </> : <Pressable accessibilityRole="button" onPress={() => router.push("/auth" as never)} style={styles.accountButton}><Text style={styles.accountButtonText}>Sign in to manage your account</Text></Pressable>}
+        {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
       </Card>
       <Card style={styles.card}>
         <SectionLabel>Accessibility</SectionLabel>
@@ -47,4 +88,13 @@ const styles = StyleSheet.create({
   preferenceButton: { minHeight: 55, borderTopWidth: 1, borderTopColor: "#edf0ed", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   preferenceText: { color: DESIGN_TOKENS.colors.ink, fontSize: 13, fontWeight: "700" },
   preferenceValue: { color: DESIGN_TOKENS.colors.green, fontSize: 12, fontWeight: "700" },
+  accountText: { color: DESIGN_TOKENS.colors.muted, fontSize: 12, lineHeight: 18, marginBottom: 8 },
+  accountButton: { minHeight: 44, justifyContent: "center", borderTopWidth: 1, borderTopColor: "#edf0ed" },
+  accountButtonText: { color: DESIGN_TOKENS.colors.green, fontSize: 13, fontWeight: "700" },
+  deleteTitle: { color: "#8c4f3c", fontSize: 13, fontWeight: "700", marginTop: 16, marginBottom: 5 },
+  deleteDescription: { color: DESIGN_TOKENS.colors.muted, fontSize: 11, lineHeight: 16, marginBottom: 10 },
+  accountInput: { minHeight: 42, borderWidth: 1, borderColor: "#efd5ca", borderRadius: 8, paddingHorizontal: 11, color: DESIGN_TOKENS.colors.ink, backgroundColor: "#fffaf7", marginBottom: 9 },
+  deleteButton: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#fff5f0", borderWidth: 1, borderColor: "#d9a895" },
+  deleteButtonText: { color: "#8c4f3c", fontSize: 12, fontWeight: "700" },
+  message: { marginTop: 10, padding: 10, borderRadius: 8, color: "#8b5f4f", backgroundColor: "#fff5f0", fontSize: 12, lineHeight: 18 },
 });

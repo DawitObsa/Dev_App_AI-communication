@@ -157,6 +157,7 @@ The registry is the source of truth for feature availability. Providers are repl
 - Sensitive logs are minimized and redacted.
 - Administrative and data-governance actions are audited.
 - Export and deletion are explicit, authenticated, and verifiable.
+- Production data-control planning is recorded in `docs/security/PRODUCTION_DATA_CONTROLS.md`; those controls are not enabled by the local milestone.
 
 ## 10. Delivery boundaries for the current milestone
 

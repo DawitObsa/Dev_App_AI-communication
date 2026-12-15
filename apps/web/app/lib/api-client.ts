@@ -5,6 +5,26 @@ export type PublicUser = {
   createdAt: string;
 };
 
+export type Conversation = {
+  id: string;
+  title: string;
+  sourceLanguage: string;
+  targetLanguage: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Message = {
+  id: string;
+  conversationId: string;
+  sourceLanguage: string;
+  targetLanguage: string;
+  originalText: string;
+  translatedText?: string;
+  confidence?: number;
+  createdAt: string;
+};
+
 type AuthResponse = { user: PublicUser; sessionToken?: string };
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
@@ -37,9 +57,51 @@ export function currentUser(): Promise<{ user: PublicUser }> {
   return request<{ user: PublicUser }>("/v1/auth/me");
 }
 
-export async function logout(): Promise<void> {
+export function listConversations(): Promise<{ conversations: Conversation[] }> {
+  return request<{ conversations: Conversation[] }>("/v1/conversations");
+}
+
+export function getConversation(id: string): Promise<{ conversation: Conversation; messages: Message[] }> {
+  return request<{ conversation: Conversation; messages: Message[] }>(`/v1/conversations/${encodeURIComponent(id)}`);
+}
+
+async function mutate<T>(path: string, body?: unknown): Promise<T> {
   const token = await csrfToken();
-  await request<void>("/v1/auth/logout", { method: "POST", headers: { "x-csrf-token": token } });
+  return request<T>(path, { method: "POST", headers: { "x-csrf-token": token }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+}
+
+export function createConversation(input: { sourceLanguage: string; targetLanguage: string; title?: string }): Promise<{ conversation: Conversation }> {
+  return mutate<{ conversation: Conversation }>("/v1/conversations", input);
+}
+
+export function createMessage(conversationId: string, input: { sourceLanguage: string; targetLanguage: string; originalText: string }): Promise<{ message: Message }> {
+  return mutate<{ message: Message }>(`/v1/conversations/${encodeURIComponent(conversationId)}/messages`, input);
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+  const token = await csrfToken();
+  await request<void>(`/v1/conversations/${encodeURIComponent(id)}`, { method: "DELETE", headers: { "x-csrf-token": token } });
+}
+
+export async function logout(): Promise<void> {
+  await mutate<void>("/v1/auth/logout");
+}
+
+export async function revokeAllSessions(): Promise<void> {
+  await mutate<void>("/v1/auth/sessions/revoke-all");
+}
+
+export async function deleteAccount(password: string): Promise<void> {
+  const token = await csrfToken();
+  await request<void>("/v1/auth/account", { method: "DELETE", headers: { "x-csrf-token": token }, body: JSON.stringify({ password }) });
+}
+
+export function requestPasswordReset(email: string): Promise<{ message: string }> {
+  return request<{ message: string }>("/v1/auth/password-reset/request", { method: "POST", body: JSON.stringify({ email }) });
+}
+
+export function confirmPasswordReset(token: string, password: string): Promise<{ message: string }> {
+  return request<{ message: string }>("/v1/auth/password-reset/confirm", { method: "POST", body: JSON.stringify({ token, password }) });
 }
 
 export { API_BASE_URL };

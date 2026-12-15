@@ -2,21 +2,33 @@ import { router } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import { Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import { DESIGN_TOKENS } from "@uac/design-tokens";
-import { signIn, signUp } from "../src/api-client";
+import { confirmPasswordReset, requestPasswordReset, signIn, signUp } from "../src/api-client";
 
-type Mode = "login" | "register";
+type Mode = "login" | "register" | "recovery";
 
 export default function AuthScreen() {
   const [mode, setMode] = useState<Mode>("login");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [recoveryToken, setRecoveryToken] = useState("");
+  const [recoveryRequested, setRecoveryRequested] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit() {
     setBusy(true); setMessage(null);
     try {
+      if (mode === "recovery") {
+        if (!recoveryRequested) {
+          setMessage((await requestPasswordReset(email)).message);
+          setRecoveryRequested(true);
+        } else {
+          setMessage((await confirmPasswordReset(recoveryToken, password)).message);
+          setMode("login"); setRecoveryRequested(false); setRecoveryToken(""); setPassword("");
+        }
+        return;
+      }
       if (mode === "login") await signIn({ email, password });
       else await signUp({ displayName, email, password });
       router.replace("/(tabs)" as never);
@@ -30,14 +42,16 @@ export default function AuthScreen() {
         <Pressable accessibilityRole="button" onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
         <View style={styles.brandRow}><View style={styles.brandMark}><Text style={styles.brandMarkText}>U</Text></View><View><Text style={styles.brandName}>Universal</Text><Text style={styles.brandCaption}>meaning, connected</Text></View></View>
         <Text style={styles.eyebrow}>Private workspace access</Text>
-        <Text style={styles.title}>{mode === "login" ? "Return to your workspace." : "Create your workspace."}</Text>
+        <Text style={styles.title}>{mode === "login" ? "Return to your workspace." : mode === "register" ? "Create your workspace." : "Recover your workspace."}</Text>
         <View style={styles.form}>
           {mode === "register" ? <Field label="Display name" value={displayName} onChangeText={setDisplayName} autoComplete="name" /> : null}
           <Field label="Email" value={email} onChangeText={setEmail} autoComplete="email" keyboardType="email-address" />
-          <Field label="Password" value={password} onChangeText={setPassword} autoComplete={mode === "login" ? "password" : "password-new"} secureTextEntry />
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void submit()} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, busy && styles.disabled]}><Text style={styles.primaryButtonText}>{busy ? "Working…" : mode === "login" ? "Sign in" : "Create account"}</Text></Pressable>
+          {mode === "recovery" && recoveryRequested ? <Field label="Recovery token" value={recoveryToken} onChangeText={setRecoveryToken} autoComplete="one-time-code" /> : null}
+          {mode !== "recovery" || recoveryRequested ? <Field label={mode === "recovery" ? "New password" : "Password"} value={password} onChangeText={setPassword} autoComplete={mode === "login" ? "password" : "password-new"} secureTextEntry /> : null}
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void submit()} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, busy && styles.disabled]}><Text style={styles.primaryButtonText}>{busy ? "Working…" : mode === "login" ? "Sign in" : mode === "register" ? "Create account" : recoveryRequested ? "Set new password" : "Request recovery"}</Text></Pressable>
           {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
-          <Pressable accessibilityRole="button" onPress={() => { setMode(mode === "login" ? "register" : "login"); setMessage(null); }}><Text style={styles.switch}>{mode === "login" ? "Need an account? Create one" : "Already have an account? Sign in"}</Text></Pressable>
+          {mode === "login" ? <Pressable accessibilityRole="button" onPress={() => { setMode("recovery"); setMessage(null); }}><Text style={styles.switch}>Forgot password?</Text></Pressable> : null}
+          <Pressable accessibilityRole="button" onPress={() => { setMode(mode === "login" || mode === "recovery" ? "register" : "login"); setRecoveryRequested(false); setMessage(null); }}><Text style={styles.switch}>{mode === "register" ? "Already have an account? Sign in" : "Need an account? Create one"}</Text></Pressable>
         </View>
         <Text style={styles.note}>Mobile sessions use the operating system’s secure credential storage. AI services and raw audio remain disabled in this milestone.</Text>
       </View>

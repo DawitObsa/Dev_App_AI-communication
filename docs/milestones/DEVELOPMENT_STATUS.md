@@ -1,6 +1,6 @@
 # Development Status
 
-**Date:** 2026-12-14  
+**Date:** 2026-12-15
 **Current milestone:** M3 — authentication and database persistence
 **State:** Approved local authentication/persistence slice implemented and awaiting milestone review. M4 has not started.
 
@@ -34,6 +34,16 @@ Known partials:
 - Password recovery intentionally does not email or reveal reset tokens; no delivery provider has been approved.
 - MongoDB deletion is multi-operation and needs production transaction/backup review. Export, audit events, consent records, and encrypted offline stores remain future work.
 - AI, speech, translation, raw-audio processing, offline models, OCR/documents, groups, and calls are not implemented or simulated.
+- Production controls are planned in `docs/security/PRODUCTION_DATA_CONTROLS.md`; transactions, audit storage, exports, consent records, backups, and recovery are not implemented.
+
+## M3 client integration completed in this continuation
+
+- Web dashboard retrieves authenticated, owner-scoped conversation history.
+- Web creates conversations and persists original-text messages through the existing API with CSRF protection.
+- Mobile conversation and history screens retrieve and persist authenticated conversations through bearer sessions stored in Expo SecureStore.
+- Web and mobile account controls support sign-out, revoke-all-sessions, password reauthentication, explicit `DELETE` confirmation, and account deletion.
+- Web and mobile password-recovery screens call the existing request and confirmation endpoints. Token delivery remains unavailable until a recovery provider is approved.
+- Added web and mobile API-client integration tests plus API tests for message ownership, persistence, revoke-all, related-data deletion, and generic recovery responses.
 
 ## Environment evidence
 
@@ -172,10 +182,21 @@ Only open-source npm dependencies were installed. No AI provider, database, clou
 
 The temporary local server was stopped after the smoke check.
 
+### M3 continuation verification
+
+- Direct API type-check, lint, and test — passed; 1 test file, 8 tests passed.
+- Direct web type-check, lint, test — passed; 2 test files, 3 tests passed.
+- Direct web production build — passed; `/` and `/auth` generated.
+- Direct mobile type-check, lint, test — passed; 2 test files, 3 tests passed.
+- Expo public configuration — passed for iOS, Android, and web.
+- Expo web export — passed with all 14 routes bundled.
+- MongoDB runtime check — not run because `mongod`, `mongosh`, `mongo`, and Docker are not installed or available on PATH.
+- Workspace Turbo command — parallel execution encountered Windows `spawn UNKNOWN`; equivalent direct package checks passed sequentially.
+
 ## M1 limitations remaining after the M3 slice
 
 - No real translation, speech recognition, speech synthesis, calls, OCR, or offline model is connected.
-- Authentication and baseline persistence are now implemented in the separate M3 slice above; the M1 UI still does not hydrate conversation history.
+- Authentication and baseline persistence are now implemented in the separate M3 slice above; the web and mobile conversation/history screens now hydrate owner-scoped history.
 - Navigation items for later milestones intentionally show honest future-state notices.
 - The language pair is currently UI content; the shared capability registry is planned for M2.
 - The web app is verified through build and HTTP smoke checks; cross-browser visual and screen-reader testing remains outstanding.

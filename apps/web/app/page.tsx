@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CAPABILITY_LABELS, LANGUAGE_OPTIONS, NAVIGATION_LABELS, type CapabilitySummary } from "@uac/contracts";
 import { DESIGN_TOKENS } from "@uac/design-tokens";
 import { ActionButton, Dialog, ScreenState, SurfaceCard } from "./components/primitives";
+import { createConversation, createMessage, currentUser, getConversation, listConversations, type Conversation, type Message, type PublicUser } from "./lib/api-client";
 
 type NavItem = {
   label: string;
@@ -42,10 +43,78 @@ export default function HomePage() {
   const [showCaptions, setShowCaptions] = useState(true);
   const [saveHistory, setSaveHistory] = useState(false);
   const [repairPrompts, setRepairPrompts] = useState(true);
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [messageText, setMessageText] = useState("");
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [savingMessage, setSavingMessage] = useState(false);
 
   const showNotice = (message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice(null), 4200);
+  };
+
+  const refreshHistory = async () => {
+    setHistoryLoading(true);
+    try {
+      const response = await listConversations();
+      setConversations(response.conversations);
+    } catch {
+      setConversations([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void currentUser().then(async (response) => {
+      setUser(response.user);
+      await refreshHistory();
+    }).catch(() => {
+      setUser(null);
+      setHistoryLoading(false);
+    });
+  }, []);
+
+  const openSavedConversation = async (conversation: Conversation) => {
+    setSelectedConversation(conversation);
+    try {
+      const response = await getConversation(conversation.id);
+      setMessages(response.messages);
+    } catch {
+      showNotice("That conversation could not be loaded.");
+    }
+  };
+
+  const saveMessage = async () => {
+    if (!user) {
+      router.push("/auth");
+      return;
+    }
+    const originalText = messageText.trim();
+    if (!originalText) {
+      showNotice("Write a message before saving it.");
+      return;
+    }
+    setSavingMessage(true);
+    try {
+      const conversation = selectedConversation ?? (await createConversation({ sourceLanguage: "ar", targetLanguage: "om" })).conversation;
+      if (!selectedConversation) {
+        setSelectedConversation(conversation);
+        setConversations((current) => [conversation, ...current]);
+      }
+      const response = await createMessage(conversation.id, { sourceLanguage: "ar", targetLanguage: "om", originalText });
+      setMessages((current) => [...current, response.message]);
+      setMessageText("");
+      await refreshHistory();
+      showNotice("Conversation saved securely. Translation is not connected yet.");
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : "Unable to save this conversation.");
+    } finally {
+      setSavingMessage(false);
+    }
   };
 
   const activeLabel = activeItem === NAVIGATION_LABELS.conversation ? "Conversation" : activeItem;
@@ -134,7 +203,7 @@ export default function HomePage() {
             <p className="hero-copy">
               A calmer way to understand one another across languages, starting with Arabic and Afaan Oromoo.
             </p>
-            <button className="primary-button" onClick={() => showNotice("Conversation setup will be connected in the next implementation slice.")} type="button">
+            <button className="primary-button" onClick={() => { openConversationPanel("workspace"); if (!user) router.push("/auth"); }} type="button">
               <span>Start a conversation</span>
               <span className="button-arrow" aria-hidden="true">↗</span>
             </button>
@@ -181,14 +250,23 @@ export default function HomePage() {
               </div>
               <div className="conversation-empty-state">
                 <div className="voice-orbit" aria-hidden="true"><span>◉</span></div>
-                <h3>No conversation started</h3>
-                <p>When a provider is connected, your original speech, translation, and confidence will appear here.</p>
-                <div className="conversation-actions">
-                  <button className="secondary-button" onClick={() => showNotice("Push-to-talk is reserved for M5, after a verified speech provider is connected.")} type="button">
+                <h3>{user ? "Save a conversation" : "Sign in to save conversations"}</h3>
+                <p>{user ? "You can save original text now. Translation, speech recognition, and confidence remain unavailable until a verified provider is connected." : "Your conversations are private and owner-scoped. Sign in before saving history."}</p>
+                {user ? <>
+                  <textarea className="conversation-input" aria-label="Message to save" value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Type a message to save securely…" rows={3} />
+                  <div className="conversation-actions">
+                    <button className="secondary-button" disabled={savingMessage} onClick={() => void saveMessage()} type="button">
+                      <span aria-hidden="true">↗</span> {savingMessage ? "Saving…" : "Save message"}
+                    </button>
+                  </div>
+                  {messages.length > 0 ? <div className="saved-message-list" aria-label="Saved messages">{messages.map((message) => <p key={message.id}><strong>You</strong>{message.originalText}</p>)}</div> : null}
+                </> : <button className="secondary-button" onClick={() => router.push("/auth")} type="button">Sign in to continue</button>}
+                {user ? <div className="conversation-actions">
+                  <button className="text-button" onClick={() => showNotice("Push-to-talk is reserved for M5, after a verified speech provider is connected.")} type="button">
                     <span aria-hidden="true">◉</span> Push to talk
                   </button>
                   <button className="text-button" onClick={() => showNotice("Conversation mode is reserved for M5.")} type="button">Conversation mode <span aria-hidden="true">→</span></button>
-                </div>
+                </div> : null}
               </div>
             </div>
 
@@ -231,7 +309,8 @@ export default function HomePage() {
                   <span className="card-symbol" aria-hidden="true">↺</span>
                 </div>
                 <div className="panel-toolbar"><label className="search-field"><span aria-hidden="true">⌕</span><input aria-label="Search conversation history" placeholder="Search saved conversations" /></label><button className="filter-button" type="button" onClick={() => showNotice("History filters will use local conversation metadata.")}>Filter</button></div>
-                <ScreenState icon="↺" title="No saved conversations" description="History will appear here only after you choose to save a conversation. Raw audio is not retained by default." action={<ActionButton onClick={() => openConversationPanel("workspace")}>Start a conversation</ActionButton>} />
+                {!user ? <ScreenState icon="◌" title="Sign in to view history" description="Saved conversations are only available to the authenticated account that owns them." action={<ActionButton onClick={() => router.push("/auth")}>Sign in</ActionButton>} /> : historyLoading ? <ScreenState icon="…" title="Loading your history" description="Retrieving owner-scoped conversations from the local API." /> : conversations.length === 0 ? <ScreenState icon="↺" title="No saved conversations" description="History will appear here only after you choose to save a conversation. Raw audio is not retained by default." action={<ActionButton onClick={() => openConversationPanel("workspace")}>Start a conversation</ActionButton>} /> : <div className="conversation-history-list">{conversations.map((conversation) => <button className="history-row" key={conversation.id} type="button" onClick={() => void openSavedConversation(conversation)}><span><strong>{conversation.title}</strong><small>{conversation.sourceLanguage.toUpperCase()} → {conversation.targetLanguage.toUpperCase()}</small></span><span className="setting-value">{new Date(conversation.updatedAt).toLocaleDateString()}</span></button>)}</div>}
+                {selectedConversation && messages.length > 0 ? <div className="saved-message-list history-preview" aria-label="Selected conversation messages">{messages.map((message) => <p key={message.id}><strong>You</strong>{message.originalText}</p>)}</div> : null}
               </SurfaceCard>
             </section>
           ) : null}
@@ -246,7 +325,7 @@ export default function HomePage() {
                   <label className="setting-row"><span><strong>Ask before saving history</strong><small>Require a choice before a conversation is stored.</small></span><input type="checkbox" checked={saveHistory} onChange={(event) => setSaveHistory(event.target.checked)} /></label>
                   <label className="setting-row"><span><strong>Use context repair prompts</strong><small>Flag ambiguity instead of guessing.</small></span><input type="checkbox" checked={repairPrompts} onChange={(event) => setRepairPrompts(event.target.checked)} /></label>
                 </div>
-                <div className="settings-note"><span className="principle-icon" aria-hidden="true">✦</span><span>Preferences are local UI state until account and persistence arrive in M3.</span></div>
+                <div className="settings-note"><span className="principle-icon" aria-hidden="true">✦</span><span>{user ? "Saved conversations are protected by your authenticated session. Raw audio is not retained by default." : "Sign in to save conversations to your private account."}</span></div>
               </SurfaceCard>
             </section>
           ) : null}

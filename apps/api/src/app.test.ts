@@ -73,6 +73,35 @@ describe("authentication and persistence boundaries", () => {
     await app.close();
   });
 
+  it("persists messages and prevents cross-user message access", async () => {
+    const app = buildApp({ store: new MemoryStore(), config });
+    const first = await register(app, "message-owner@example.com", "mobile");
+    const second = await register(app, "message-other@example.com", "mobile");
+    const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+    const created = await app.inject({ method: "POST", url: "/v1/conversations", headers: auth(first.body.sessionToken as string), payload: { sourceLanguage: "ar", targetLanguage: "om" } });
+    const conversationId = created.json().conversation.id as string;
+    const message = await app.inject({ method: "POST", url: `/v1/conversations/${conversationId}/messages`, headers: auth(first.body.sessionToken as string), payload: { sourceLanguage: "ar", targetLanguage: "om", originalText: "Hello" } });
+    expect(message.statusCode).toBe(201);
+    const ownRead = await app.inject({ method: "GET", url: `/v1/conversations/${conversationId}`, headers: auth(first.body.sessionToken as string) });
+    const otherRead = await app.inject({ method: "GET", url: `/v1/conversations/${conversationId}/messages`, headers: auth(second.body.sessionToken as string) });
+    expect(ownRead.json().messages).toHaveLength(1);
+    expect(otherRead.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it("revokes every active session for a user", async () => {
+    const app = buildApp({ store: new MemoryStore(), config });
+    const registered = await register(app, "revoke-all@example.com", "mobile");
+    const secondLogin = await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: "revoke-all@example.com", password, client: "mobile" } });
+    const revoke = await app.inject({ method: "POST", url: "/v1/auth/sessions/revoke-all", headers: { authorization: `Bearer ${registered.body.sessionToken}` } });
+    expect(revoke.statusCode).toBe(204);
+    const firstAfter = await app.inject({ method: "GET", url: "/v1/auth/me", headers: { authorization: `Bearer ${registered.body.sessionToken}` } });
+    const secondAfter = await app.inject({ method: "GET", url: "/v1/auth/me", headers: { authorization: `Bearer ${secondLogin.json().sessionToken}` } });
+    expect(firstAfter.statusCode).toBe(401);
+    expect(secondAfter.statusCode).toBe(401);
+    await app.close();
+  });
+
   it("expires sessions and supports account data deletion", async () => {
     const shortConfig = { ...config, sessionTtlMs: 1 };
     const expiryStore = new MemoryStore();
@@ -84,9 +113,14 @@ describe("authentication and persistence boundaries", () => {
     const deleteStore = new MemoryStore();
     const freshApp = buildApp({ store: deleteStore, config });
     const fresh = await register(freshApp, "delete@example.com", "mobile");
+    const conversation = await freshApp.inject({ method: "POST", url: "/v1/conversations", headers: { authorization: `Bearer ${fresh.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om" } });
+    const conversationId = conversation.json().conversation.id as string;
+    await freshApp.inject({ method: "POST", url: `/v1/conversations/${conversationId}/messages`, headers: { authorization: `Bearer ${fresh.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om", originalText: "Private message" } });
     const deleted = await freshApp.inject({ method: "DELETE", url: "/v1/auth/account", headers: { authorization: `Bearer ${fresh.body.sessionToken}` }, payload: { password } });
     expect(deleted.statusCode).toBe(204);
     expect(await deleteStore.findUserByEmail("delete@example.com")).toBeNull();
+    expect(await deleteStore.listConversations(fresh.body.user.id)).toHaveLength(0);
+    expect(await deleteStore.listMessagesForConversation(conversationId, fresh.body.user.id)).toHaveLength(0);
     await app.close();
     await freshApp.close();
   });
@@ -97,6 +131,16 @@ describe("authentication and persistence boundaries", () => {
     await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: "rate@example.com", password } });
     const limited = await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: "rate@example.com", password } });
     expect(limited.statusCode).toBe(429);
+    await app.close();
+  });
+
+  it("keeps password recovery responses generic", async () => {
+    const app = buildApp({ store: new MemoryStore(), config });
+    const known = await app.inject({ method: "POST", url: "/v1/auth/password-reset/request", payload: { email: "known@example.com" } });
+    const unknown = await app.inject({ method: "POST", url: "/v1/auth/password-reset/request", payload: { email: "unknown@example.com" } });
+    expect(known.statusCode).toBe(202);
+    expect(unknown.statusCode).toBe(202);
+    expect(known.body).toBe(unknown.body);
     await app.close();
   });
 });
