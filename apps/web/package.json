@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@uac/contracts": "workspace:*",
+    "@uac/language-registry": "workspace:*",
     "@uac/design-tokens": "workspace:*",
     "next": "16.4.5",
     "react": "19.2.0",

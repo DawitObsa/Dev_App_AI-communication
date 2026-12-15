@@ -10,9 +10,9 @@ The milestones are sequential. A milestone is complete only when its implementat
 
 Create the accessible information architecture, design tokens, navigation, responsive layouts, Arabic RTL handling, loading/error/empty states, and screen prototypes for conversation, calls, groups, camera/documents, learning, vocabulary, settings, consent, and capability status. The initial web and native mobile UI foundations, shared contracts, and shared tokens are implemented. Real AI, calls, persistence, and offline models remain out of scope. M1 is not complete until the remaining UI review and platform validation are accepted.
 
-## M2 — Global language registry and capabilities — not started
+## M2 — Global language registry and capabilities — in progress
 
-Implement the full runtime registry for languages, scripts, directions, providers/models, capabilities, constraints, evaluation status, and evidence. The M1 shared contract package is not the M2 runtime registry. Expose registry-driven UI and API contracts. Add tests that prevent unsupported features from being advertised.
+Implement the full runtime registry for languages, scripts, directions, providers/models, capabilities, constraints, evaluation status, and evidence. The M1 shared contract package is not the M2 runtime registry. Expose registry-driven UI and API contracts. Add tests that prevent unsupported features from being advertised. The shared registry/checklist phase is now in progress; no AI provider is activated.
 
 ## M3 — Backend, MongoDB Atlas, and authentication — approved local slice implemented
 

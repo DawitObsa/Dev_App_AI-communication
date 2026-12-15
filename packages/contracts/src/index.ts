@@ -20,8 +20,13 @@ export type CapabilityId =
   | "offline-translation"
   | "offline-speech"
   | "in-app-calls"
+  | "video-calls"
+  | "group-communication"
+  | "conversation-repair"
   | "camera-ocr"
-  | "document-translation";
+  | "document-translation"
+  | "language-learning"
+  | "personal-vocabulary";
 
 export type CapabilitySummary = {
   id: CapabilityId;
@@ -37,8 +42,13 @@ export const CAPABILITY_LABELS: Record<CapabilityId, string> = {
   "offline-translation": "Offline translation",
   "offline-speech": "Offline speech",
   "in-app-calls": "In-app calls",
+  "video-calls": "In-app video calls",
+  "group-communication": "Multilingual groups",
+  "conversation-repair": "Conversation repair",
   "camera-ocr": "Camera OCR",
   "document-translation": "Document translation",
+  "language-learning": "Language learning",
+  "personal-vocabulary": "Personal vocabulary",
 };
 
 export const CAPABILITY_STATUS_LABELS: Record<CapabilityStatus, string> = {

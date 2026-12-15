@@ -2,7 +2,7 @@
 
 **Working product name:** Universal AI Communication Platform  
 **Vision:** Understand every language. Preserve every meaning. Connect every voice.  
-**Status:** M3 authentication/database milestone; all approved product requirements remain preserved, with implementation status called out below.
+**Status:** M2 capability-registry phase; all approved product requirements remain preserved, with implementation status called out below.
 
 ## 1. Product intent
 
@@ -207,10 +207,14 @@ Implemented in this milestone:
 
 Partial or planned:
 
-- Web and mobile auth screens are connected to the local API, but the existing M1 dashboard does not yet hydrate conversation history from the API.
+- Web and mobile auth, conversation-history, original-text persistence, account lifecycle, and recovery screens are connected to the local API.
 - Password recovery creates an expiring server-side record but does not deliver a token because no email provider is approved.
 - Production MongoDB transactions, backups, encryption/key management, audit events, exports, consent records, and operational monitoring require a later security/production review.
 - AI providers, speech, translation, offline models, camera/document processing, groups, and calls remain unimplemented and must continue to use replaceable adapters.
+
+## 5.2 Full-platform execution status
+
+The dependency-aware implementation checklist is maintained in `docs/milestones/IMPLEMENTATION_CHECKLIST.md`. The execution sequence and approval gates are maintained in `docs/milestones/EXECUTION_PLAN.md`. M2 is now the active no-provider phase; M4 provider activation remains approval-gated.
 
 ## 6. M1 implementation boundary
 

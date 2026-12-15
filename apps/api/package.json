@@ -15,6 +15,7 @@
     "@fastify/cors": "11.4.3",
     "@fastify/helmet": "13.2.1",
     "@fastify/rate-limit": "11.3.0",
+    "@uac/language-registry": "workspace:*",
     "@uac/validation": "workspace:*",
     "dotenv": "17.2.3",
     "fastify": "5.12.9",

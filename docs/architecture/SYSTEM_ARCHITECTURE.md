@@ -1,7 +1,7 @@
 # System Architecture
 
-**Status:** M3 authentication and persistence implementation
-**Scope:** Foundation plus local, provider-independent authentication and conversation persistence. No external infrastructure is provisioned.
+**Status:** M2 language registry plus M3 authentication/persistence implementation
+**Scope:** Foundation plus shared capability truth, local authentication, and conversation persistence. No external infrastructure is provisioned.
 
 ## 1. Architectural principles
 
@@ -31,10 +31,11 @@ packages/
   ui/                      # Cross-client design tokens and reusable UI logic
   config/                  # Shared lint, format, TypeScript, and build config
 
-Current M1 shared packages:
+Current shared packages:
 
   contracts/               # Language, capability, and navigation contracts
   design-tokens/           # Cross-platform colors, spacing, typography, radii
+  language-registry/       # Registry metadata, capabilities, directions, and evidence fields
 
 docs/
   architecture/
@@ -45,7 +46,7 @@ docs/
   testing/
 ```
 
-The M1 web application, mobile application, `contracts`, and `design-tokens` packages are preserved. `apps/api` and `packages/validation` now provide the first local backend slice. The language registry, AI adapters, WebSocket sessions, and remaining target packages remain planned.
+The M1 web application, mobile application, `contracts`, and `design-tokens` packages are preserved. `apps/api`, `packages/validation`, and `packages/language-registry` now provide the local backend and capability-truth slices. AI adapters, WebSocket sessions, and remaining target packages remain planned.
 
 ## 3. Logical components
 
@@ -72,6 +73,13 @@ The M1 web application, mobile application, `contracts`, and `design-tokens` pac
 - Conversations and messages are always queried with the authenticated `ownerId`; cross-user access returns not-found semantics. Account deletion removes the user, sessions, reset records, conversations, and messages.
 - Passwords use Node's built-in `crypto.scrypt` with a per-password random salt. Password reset requests return a generic response and do not expose reset tokens because no email delivery provider has been approved.
 - Raw audio is absent from the persistence contracts and is not stored by default.
+
+### M2 registry boundary
+
+- `packages/language-registry` is the shared source for initial language metadata and capability states.
+- `GET /v1/capabilities` exposes registry metadata without requiring authentication because it contains no user data or provider secrets.
+- Registry status is intentionally conservative: current AI and offline states are `not-configured` or `unavailable`, never `available` without evidence.
+- Provider/model identity, evaluation evidence, constraints, licensing, and quality status are modeled for future adapters but no provider is activated in M2.
 
 ### Domain services
 

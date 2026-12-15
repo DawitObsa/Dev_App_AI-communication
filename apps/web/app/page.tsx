@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CAPABILITY_LABELS, LANGUAGE_OPTIONS, NAVIGATION_LABELS, type CapabilitySummary } from "@uac/contracts";
+import { LANGUAGE_OPTIONS, NAVIGATION_LABELS, type CapabilitySummary } from "@uac/contracts";
 import { DESIGN_TOKENS } from "@uac/design-tokens";
+import { getCapabilitySummaries } from "@uac/language-registry";
 import { ActionButton, Dialog, ScreenState, SurfaceCard } from "./components/primitives";
 import { createConversation, createMessage, currentUser, getConversation, listConversations, type Conversation, type Message, type PublicUser } from "./lib/api-client";
 
@@ -23,10 +24,7 @@ const navItems: NavItem[] = [
 ];
 
 const capabilities: CapabilitySummary[] = [
-  { id: "text-translation", label: CAPABILITY_LABELS["text-translation"], detail: "Provider not connected", status: "not-configured" },
-  { id: "speech-recognition", label: CAPABILITY_LABELS["speech-recognition"], detail: "Not configured", status: "not-configured" },
-  { id: "offline-translation", label: "Offline language pack", detail: "No model installed", status: "unavailable" },
-  { id: "in-app-calls", label: CAPABILITY_LABELS["in-app-calls"], detail: "Planned for M6", status: "planned" },
+  ...getCapabilitySummaries("ar", "om").filter((capability) => ["text-translation", "speech-recognition", "offline-translation", "in-app-calls"].includes(capability.id)),
 ];
 
 const arabic = LANGUAGE_OPTIONS.find((language) => language.code === "ar");

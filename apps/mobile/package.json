@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@uac/contracts": "workspace:*",
+    "@uac/language-registry": "workspace:*",
     "@uac/design-tokens": "workspace:*",
     "expo": "58.1.3",
     "expo-constants": "~58.0.16",

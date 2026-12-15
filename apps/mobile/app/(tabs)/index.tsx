@@ -1,9 +1,11 @@
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { DESIGN_TOKENS } from "@uac/design-tokens";
+import { getCapabilitySummaries } from "@uac/language-registry";
 import { Card, CapabilityRow, PrimaryButton, Screen, SectionLabel, ScreenState } from "../../src/ui";
 
 export default function DashboardScreen() {
+  const capabilities = getCapabilitySummaries("ar", "om");
   return (
     <Screen>
       <View style={styles.headerRow}>
@@ -35,10 +37,7 @@ export default function DashboardScreen() {
 
       <View style={styles.sectionHeader}><SectionLabel>Capability truth</SectionLabel><Text style={styles.registryLabel}>M2 registry</Text></View>
       <Card>
-        <CapabilityRow label="Text translation" detail="Provider not connected" status="not-configured" />
-        <CapabilityRow label="Speech recognition" detail="Not configured" status="not-configured" />
-        <CapabilityRow label="Offline language pack" detail="No model installed" status="unavailable" />
-        <CapabilityRow label="In-app calls" detail="Planned for M6" status="planned" />
+        {capabilities.filter((capability) => ["text-translation", "speech-recognition", "offline-translation", "in-app-calls"].includes(capability.id)).map((capability) => <CapabilityRow key={capability.id} label={capability.label} detail={capability.detail} status={capability.status} />)}
       </Card>
 
       <ScreenState icon="✦" title="When meaning is uncertain, ask." description="Universal is designed to show uncertainty rather than invent an answer." status="planned" />

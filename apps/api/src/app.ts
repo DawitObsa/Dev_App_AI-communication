@@ -3,6 +3,7 @@ import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import { registrySnapshot } from "@uac/language-registry";
 import { accountDeleteSchema, conversationCreateSchema, loginSchema, messageCreateSchema, passwordResetConfirmSchema, passwordResetRequestSchema, registerSchema } from "@uac/validation";
 import type { AppConfig } from "./config.js";
 import { hashOpaqueToken, hashPassword, constantTimeStringEqual, createOpaqueToken, verifyPassword } from "./security.js";
@@ -110,6 +111,8 @@ export function buildApp({ store, config }: { store: Storage; config: AppConfig 
   });
 
   app.get("/health", async () => ({ status: "ok", storage: config.storage }));
+
+  app.get("/v1/capabilities", async () => registrySnapshot());
 
   app.get("/v1/auth/csrf", async (_request, reply) => {
     const token = createOpaqueToken(24);

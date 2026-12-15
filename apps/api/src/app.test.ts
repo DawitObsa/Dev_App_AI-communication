@@ -32,6 +32,16 @@ async function register(app: ReturnType<typeof buildApp>, email: string, client:
 afterEach(() => undefined);
 
 describe("authentication and persistence boundaries", () => {
+  it("exposes a capability registry without advertising unavailable AI", async () => {
+    const app = buildApp({ store: new MemoryStore(), config });
+    const response = await app.inject({ method: "GET", url: "/v1/capabilities" });
+    expect(response.statusCode).toBe(200);
+    const direction = response.json().directions.find((item: { sourceLanguage: string; targetLanguage: string }) => item.sourceLanguage === "ar" && item.targetLanguage === "om");
+    expect(direction.capabilities["text-translation"]).toBe("not-configured");
+    expect(direction.capabilities["offline-translation"]).toBe("unavailable");
+    await app.close();
+  });
+
   it("registers, authenticates, and revokes an opaque session", async () => {
     const app = buildApp({ store: new MemoryStore(), config });
     const registered = await register(app, "one@example.com", "mobile");

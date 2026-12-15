@@ -1,8 +1,8 @@
 # Development Status
 
 **Date:** 2026-12-15
-**Current milestone:** M3 — authentication and database persistence
-**State:** Approved local authentication/persistence slice implemented and awaiting milestone review. M4 has not started.
+**Current milestone:** M2 — language registry and capability truth
+**State:** M2 registry foundation implemented and awaiting phase review. M3 remains implemented; M4 has not started.
 
 ## What was inspected
 
@@ -44,6 +44,14 @@ Known partials:
 - Web and mobile account controls support sign-out, revoke-all-sessions, password reauthentication, explicit `DELETE` confirmation, and account deletion.
 - Web and mobile password-recovery screens call the existing request and confirmation endpoints. Token delivery remains unavailable until a recovery provider is approved.
 - Added web and mobile API-client integration tests plus API tests for message ownership, persistence, revoke-all, related-data deletion, and generic recovery responses.
+
+## M2 registry foundation implemented
+
+- Added `packages/language-registry` with initial language metadata, scripts, directions, dialect metadata, capability states, quality status, and evidence fields.
+- Added registry coverage for Afaan Oromoo, Arabic, English, Amharic, Somali, Swahili, and French, including all 42 non-identical initial directions.
+- Added public `GET /v1/capabilities` registry endpoint.
+- Updated web and mobile capability displays to consume the shared registry instead of duplicating static capability assumptions.
+- No provider, model, external service, or paid capability is marked available.
 
 ## Environment evidence
 
@@ -193,16 +201,27 @@ The temporary local server was stopped after the smoke check.
 - MongoDB runtime check — not run because `mongod`, `mongosh`, `mongo`, and Docker are not installed or available on PATH.
 - Workspace Turbo command — parallel execution encountered Windows `spawn UNKNOWN`; equivalent direct package checks passed sequentially.
 
+### M2 registry verification
+
+- Language-registry type-check — passed.
+- Language-registry tests — passed; 1 test file, 3 tests passed.
+- API type-check, lint, tests — passed; 1 test file, 9 tests passed.
+- Web type-check, lint, tests — passed; 2 test files, 3 tests passed.
+- Mobile type-check, lint, tests — passed; 2 test files, 3 tests passed.
+- Web production build — passed; `/` and `/auth` generated.
+- Expo configuration and web export — passed; iOS, Android, and web targets resolved, 14 routes exported.
+- Live local API smoke test — passed; `/health` and `/v1/capabilities` returned HTTP 200, 7 languages and 42 directions.
+
 ## M1 limitations remaining after the M3 slice
 
 - No real translation, speech recognition, speech synthesis, calls, OCR, or offline model is connected.
 - Authentication and baseline persistence are now implemented in the separate M3 slice above; the web and mobile conversation/history screens now hydrate owner-scoped history.
 - Navigation items for later milestones intentionally show honest future-state notices.
-- The language pair is currently UI content; the shared capability registry is planned for M2.
+- The shared capability registry foundation is implemented; provider/model evidence and verified capabilities remain future registry work.
 - The web app is verified through build and HTTP smoke checks; cross-browser visual and screen-reader testing remains outstanding.
 - The mobile app is verified through TypeScript, ESLint, unit tests, Expo config resolution, and web export; no Android emulator/device or iOS simulator/device build was run.
 - Native platform projects were not generated because Android SDK/Java/Gradle and macOS/Xcode are unavailable; Expo configuration targets both platforms.
-- The shared contracts package is a foundation, not the runtime capability registry planned for M2.
+- The registry currently reports conservative no-provider states and does not claim translation, speech, or offline availability.
 
 ## M1 risks and open decisions
 
@@ -225,4 +244,4 @@ Please review:
 6. The shared contracts and design-token boundaries.
 7. Whether to initialize Git and whether to approve installing missing native development prerequisites later.
 
-The next recommended task is review and approval of this M3 authentication/database slice. M4 has not started, and no new milestone will begin without explicit approval.
+The next recommended task is to review the M2 registry foundation and then approve a provider-neutral AI adapter phase. No paid provider, model download, or M4 activation has started.
