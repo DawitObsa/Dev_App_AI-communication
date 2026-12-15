@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LANGUAGE_OPTIONS, NAVIGATION_LABELS, type CapabilitySummary } from "@uac/contracts";
+import { LANGUAGE_OPTIONS, NAVIGATION_LABELS, type CapabilitySummary, type LanguageCode } from "@uac/contracts";
 import { DESIGN_TOKENS } from "@uac/design-tokens";
 import { getCapabilitySummaries } from "@uac/language-registry";
 import { ActionButton, Dialog, ScreenState, SurfaceCard } from "./components/primitives";
@@ -23,12 +23,7 @@ const navItems: NavItem[] = [
   { label: NAVIGATION_LABELS.vocabulary, icon: "✦", status: "Soon" },
 ];
 
-const capabilities: CapabilitySummary[] = [
-  ...getCapabilitySummaries("ar", "om").filter((capability) => ["text-translation", "speech-recognition", "offline-translation", "in-app-calls"].includes(capability.id)),
-];
-
-const arabic = LANGUAGE_OPTIONS.find((language) => language.code === "ar");
-const oromo = LANGUAGE_OPTIONS.find((language) => language.code === "om");
+const capabilityIds = new Set(["text-translation", "speech-recognition", "offline-translation", "in-app-calls"]);
 
 type ConversationPanel = "workspace" | "history" | "settings";
 
@@ -38,6 +33,9 @@ export default function HomePage() {
   const [conversationPanel, setConversationPanel] = useState<ConversationPanel>("workspace");
   const [notice, setNotice] = useState<string | null>(null);
   const [languageDialogOpen, setLanguageDialogOpen] = useState(false);
+  const [languageDialogTarget, setLanguageDialogTarget] = useState<"source" | "target">("source");
+  const [sourceLanguage, setSourceLanguage] = useState<LanguageCode>("ar");
+  const [targetLanguage, setTargetLanguage] = useState<LanguageCode>("om");
   const [showCaptions, setShowCaptions] = useState(true);
   const [saveHistory, setSaveHistory] = useState(false);
   const [repairPrompts, setRepairPrompts] = useState(true);
@@ -46,8 +44,14 @@ export default function HomePage() {
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [messageText, setMessageText] = useState("");
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [savingMessage, setSavingMessage] = useState(false);
+
+  const sourceLanguageInfo = LANGUAGE_OPTIONS.find((language) => language.code === sourceLanguage);
+  const targetLanguageInfo = LANGUAGE_OPTIONS.find((language) => language.code === targetLanguage);
+  const capabilities: CapabilitySummary[] = getCapabilitySummaries(sourceLanguage, targetLanguage).filter((capability) => capabilityIds.has(capability.id));
 
   const showNotice = (message: string) => {
     setNotice(message);
@@ -56,11 +60,12 @@ export default function HomePage() {
 
   const refreshHistory = async () => {
     setHistoryLoading(true);
+    setHistoryError(null);
     try {
       const response = await listConversations();
       setConversations(response.conversations);
-    } catch {
-      setConversations([]);
+    } catch (error) {
+      setHistoryError(error instanceof Error ? error.message : "Unable to load conversation history.");
     } finally {
       setHistoryLoading(false);
     }
@@ -98,13 +103,14 @@ export default function HomePage() {
     }
     setSavingMessage(true);
     try {
-      const conversation = selectedConversation ?? (await createConversation({ sourceLanguage: "ar", targetLanguage: "om" })).conversation;
+      if (saveHistory && !window.confirm("Save this message to your private conversation history?")) return;
+      const conversation = selectedConversation ?? (await createConversation({ sourceLanguage, targetLanguage })).conversation;
       if (!selectedConversation) {
         setSelectedConversation(conversation);
         setConversations((current) => [conversation, ...current]);
       }
-      const translation = withTranslation ? await translateText({ sourceLanguage: "ar", targetLanguage: "om", text: originalText }) : null;
-      const response = await createMessage(conversation.id, { sourceLanguage: "ar", targetLanguage: "om", originalText, ...(translation ? { translatedText: translation.translation.text } : {}) });
+      const translation = withTranslation ? await translateText({ sourceLanguage, targetLanguage, text: originalText }) : null;
+      const response = await createMessage(conversation.id, { sourceLanguage, targetLanguage, originalText, ...(translation ? { translatedText: translation.translation.text } : {}) });
       setMessages((current) => [...current, response.message]);
       setMessageText("");
       await refreshHistory();
@@ -122,6 +128,30 @@ export default function HomePage() {
     setActiveItem(NAVIGATION_LABELS.conversation);
     setConversationPanel(panel);
   };
+
+  const swapLanguages = () => {
+    setSourceLanguage(targetLanguage);
+    setTargetLanguage(sourceLanguage);
+    showNotice(`Language direction changed to ${targetLanguageInfo?.name} → ${sourceLanguageInfo?.name}.`);
+  };
+
+  const chooseLanguage = (language: LanguageCode) => {
+    if (languageDialogTarget === "source") {
+      if (language === targetLanguage) setTargetLanguage(sourceLanguage);
+      setSourceLanguage(language);
+    } else {
+      if (language === sourceLanguage) setSourceLanguage(targetLanguage);
+      setTargetLanguage(language);
+    }
+    setLanguageDialogOpen(false);
+    showNotice(`${LANGUAGE_OPTIONS.find((option) => option.code === language)?.name} selected.`);
+  };
+
+  const filteredConversations = conversations.filter((conversation) => {
+    const query = historyQuery.trim().toLowerCase();
+    if (!query) return true;
+    return `${conversation.title} ${conversation.sourceLanguage} ${conversation.targetLanguage}`.toLowerCase().includes(query);
+  });
 
   return (
     <main className="app-shell">
@@ -190,7 +220,7 @@ export default function HomePage() {
               type="button"
               aria-label="Open account menu"
             >
-              D
+              {user?.displayName.trim().charAt(0).toUpperCase() || "D"}
             </button>
           </div>
         </header>
@@ -220,22 +250,22 @@ export default function HomePage() {
                 <p className="section-kicker">Flagship language experience</p>
                 <h2>Choose the meaning you want to carry</h2>
               </div>
-              <span className="status-pill"><span className="status-dot" /> UI ready</span>
+                <span className="status-pill"><span className="status-dot" /> Registry-aware</span>
             </div>
             <div className="language-pair">
-              <button className="language-card" onClick={() => setLanguageDialogOpen(true)} type="button">
-                <span className="language-code">AR</span>
-                <span><strong>{arabic?.name}</strong><small>{arabic?.nativeName} · RTL ready</small></span>
+              <button className="language-card" onClick={() => { setLanguageDialogTarget("source"); setLanguageDialogOpen(true); }} type="button" aria-label={`Choose source language, currently ${sourceLanguageInfo?.name}`}>
+                <span className="language-code">{sourceLanguage.toUpperCase()}</span>
+                <span><strong>{sourceLanguageInfo?.name}</strong><small>{sourceLanguageInfo?.nativeName} · {sourceLanguageInfo?.direction === "rtl" ? "RTL" : "LTR"}</small></span>
                 <span className="chevron" aria-hidden="true">⌄</span>
               </button>
-              <div className="swap-button" aria-hidden="true">↔</div>
-              <button className="language-card" onClick={() => setLanguageDialogOpen(true)} type="button">
-                <span className="language-code oromo">OM</span>
-                <span><strong>{oromo?.name}</strong><small>Flagship direction</small></span>
+              <button className="swap-button" onClick={swapLanguages} type="button" aria-label="Swap source and target languages">↔</button>
+              <button className="language-card" onClick={() => { setLanguageDialogTarget("target"); setLanguageDialogOpen(true); }} type="button" aria-label={`Choose target language, currently ${targetLanguageInfo?.name}`}>
+                <span className="language-code oromo">{targetLanguage.toUpperCase()}</span>
+                <span><strong>{targetLanguageInfo?.name}</strong><small>{targetLanguageInfo?.nativeName} · {targetLanguageInfo?.direction === "rtl" ? "RTL" : "LTR"}</small></span>
                 <span className="chevron" aria-hidden="true">⌄</span>
               </button>
             </div>
-            <p className="capability-disclaimer">Language presence does not imply that AI capabilities are connected or available.</p>
+            <p className="capability-disclaimer">{sourceLanguageInfo?.name} → {targetLanguageInfo?.name}. Language presence does not imply that AI capabilities are connected or available.</p>
           </section>
 
           <section className="workspace-grid" aria-label="Conversation tools">
@@ -259,7 +289,7 @@ export default function HomePage() {
                     </button>
                     <button className="text-button" disabled={savingMessage} onClick={() => void saveMessage(true)} type="button">Translate & save <span aria-hidden="true">→</span></button>
                   </div>
-                  {messages.length > 0 ? <div className="saved-message-list" aria-label="Saved messages">{messages.map((message) => <p key={message.id}><strong>You</strong>{message.originalText}{message.translatedText ? <><strong>Translation</strong>{message.translatedText}</> : null}</p>)}</div> : null}
+                  {messages.length > 0 ? <div className="saved-message-list" aria-label="Saved messages">{messages.map((message) => <p key={message.id}><strong>You</strong>{showCaptions || !message.translatedText ? message.originalText : null}{message.translatedText ? <><strong>Translation</strong>{message.translatedText}</> : null}</p>)}</div> : null}
                 </> : <button className="secondary-button" onClick={() => router.push("/auth")} type="button">Sign in to continue</button>}
                 {user ? <div className="conversation-actions">
                   <button className="text-button" onClick={() => showNotice("Push-to-talk is reserved for M5, after a verified speech provider is connected.")} type="button">
@@ -308,8 +338,8 @@ export default function HomePage() {
                   <div><p className="section-kicker">Conversation history</p><h2 id="history-title">Your words stay yours.</h2></div>
                   <span className="card-symbol" aria-hidden="true">↺</span>
                 </div>
-                <div className="panel-toolbar"><label className="search-field"><span aria-hidden="true">⌕</span><input aria-label="Search conversation history" placeholder="Search saved conversations" /></label><button className="filter-button" type="button" onClick={() => showNotice("History filters will use local conversation metadata.")}>Filter</button></div>
-                {!user ? <ScreenState icon="◌" title="Sign in to view history" description="Saved conversations are only available to the authenticated account that owns them." action={<ActionButton onClick={() => router.push("/auth")}>Sign in</ActionButton>} /> : historyLoading ? <ScreenState icon="…" title="Loading your history" description="Retrieving owner-scoped conversations from the local API." /> : conversations.length === 0 ? <ScreenState icon="↺" title="No saved conversations" description="History will appear here only after you choose to save a conversation. Raw audio is not retained by default." action={<ActionButton onClick={() => openConversationPanel("workspace")}>Start a conversation</ActionButton>} /> : <div className="conversation-history-list">{conversations.map((conversation) => <button className="history-row" key={conversation.id} type="button" onClick={() => void openSavedConversation(conversation)}><span><strong>{conversation.title}</strong><small>{conversation.sourceLanguage.toUpperCase()} → {conversation.targetLanguage.toUpperCase()}</small></span><span className="setting-value">{new Date(conversation.updatedAt).toLocaleDateString()}</span></button>)}</div>}
+                <div className="panel-toolbar"><label className="search-field"><span aria-hidden="true">⌕</span><input aria-label="Search conversation history" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} placeholder="Search saved conversations" /></label><button className="filter-button" type="button" onClick={() => void refreshHistory()} disabled={historyLoading}>Refresh</button></div>
+                {!user ? <ScreenState icon="◌" title="Sign in to view history" description="Saved conversations are only available to the authenticated account that owns them." action={<ActionButton onClick={() => router.push("/auth")}>Sign in</ActionButton>} /> : historyLoading ? <ScreenState icon="…" title="Loading your history" description="Retrieving owner-scoped conversations from the local API." /> : historyError ? <ScreenState icon="!" tone="error" title="History could not load" description={historyError} action={<ActionButton onClick={() => void refreshHistory()}>Try again</ActionButton>} /> : conversations.length === 0 ? <ScreenState icon="↺" title="No saved conversations" description="History will appear here only after you choose to save a conversation. Raw audio is not retained by default." action={<ActionButton onClick={() => openConversationPanel("workspace")}>Start a conversation</ActionButton>} /> : filteredConversations.length === 0 ? <ScreenState icon="⌕" title="No matching conversations" description="Try a different title or language code." action={<ActionButton onClick={() => setHistoryQuery("")}>Clear search</ActionButton>} /> : <div className="conversation-history-list">{filteredConversations.map((conversation) => <button className="history-row" key={conversation.id} type="button" onClick={() => void openSavedConversation(conversation)}><span><strong>{conversation.title}</strong><small>{conversation.sourceLanguage.toUpperCase()} → {conversation.targetLanguage.toUpperCase()}</small></span><span className="setting-value">{new Date(conversation.updatedAt).toLocaleDateString()}</span></button>)}</div>}
                 {selectedConversation && messages.length > 0 ? <div className="saved-message-list history-preview" aria-label="Selected conversation messages">{messages.map((message) => <p key={message.id}><strong>You</strong>{message.originalText}</p>)}</div> : null}
               </SurfaceCard>
             </section>
@@ -321,9 +351,9 @@ export default function HomePage() {
                 <div className="card-heading"><div><p className="section-kicker">Translation settings</p><h2 id="translation-settings-title">Make the assistant yours.</h2></div><span className="card-symbol" aria-hidden="true">⚙</span></div>
                 <p className="panel-intro">These controls are UI foundations. They do not change provider behavior until the orchestration layer is implemented.</p>
                 <div className="settings-list">
-                  <label className="setting-row"><span><strong>Show original captions</strong><small>Keep source speech visible beside translations.</small></span><input type="checkbox" checked={showCaptions} onChange={(event) => setShowCaptions(event.target.checked)} /></label>
-                  <label className="setting-row"><span><strong>Ask before saving history</strong><small>Require a choice before a conversation is stored.</small></span><input type="checkbox" checked={saveHistory} onChange={(event) => setSaveHistory(event.target.checked)} /></label>
-                  <label className="setting-row"><span><strong>Use context repair prompts</strong><small>Flag ambiguity instead of guessing.</small></span><input type="checkbox" checked={repairPrompts} onChange={(event) => setRepairPrompts(event.target.checked)} /></label>
+                  <label className="setting-row"><span><strong>Show original text</strong><small>Keep source text visible beside a saved translation.</small></span><input type="checkbox" checked={showCaptions} onChange={(event) => setShowCaptions(event.target.checked)} /></label>
+                  <label className="setting-row"><span><strong>Confirm before saving history</strong><small>Ask for confirmation before storing a message.</small></span><input type="checkbox" checked={saveHistory} onChange={(event) => setSaveHistory(event.target.checked)} /></label>
+                  <label className="setting-row"><span><strong>Context repair prompts</strong><small>{repairPrompts ? "Preference recorded for the future repair service." : "Future repair prompts are turned off."}</small></span><input type="checkbox" checked={repairPrompts} onChange={(event) => setRepairPrompts(event.target.checked)} /></label>
                 </div>
                 <div className="settings-note"><span className="principle-icon" aria-hidden="true">✦</span><span>{user ? "Saved conversations are protected by your authenticated session. Raw audio is not retained by default." : "Sign in to save conversations to your private account."}</span></div>
               </SurfaceCard>
@@ -343,8 +373,8 @@ export default function HomePage() {
             <section className="panel-grid" aria-labelledby="settings-title">
               <SurfaceCard className="wide-panel">
                 <div className="card-heading"><div><p className="section-kicker">Privacy and accessibility</p><h2 id="settings-title">Settings foundation</h2></div><span className="card-symbol" aria-hidden="true">⚙</span></div>
-                <p className="panel-intro">Account, consent, language memory, and export controls will be added with the secure backend foundation in M3.</p>
-                <div className="settings-list"><div className="setting-row disabled"><span><strong>Arabic RTL layout</strong><small>Ready in this UI foundation.</small></span><span className="setting-value">Ready</span></div><div className="setting-row disabled"><span><strong>Data retention</strong><small>User-controlled retention policies.</small></span><span className="setting-value">M3</span></div><div className="setting-row disabled"><span><strong>Export and deletion</strong><small>Authenticated privacy actions.</small></span><span className="setting-value">M3</span></div></div>
+                <p className="panel-intro">Account security and deletion are connected to the authenticated API. Export, consent history, and language memory remain planned controls.</p>
+                <div className="settings-list"><div className="setting-row disabled"><span><strong>Arabic RTL layout</strong><small>Ready in this UI foundation.</small></span><span className="setting-value">Ready</span></div><div className="setting-row disabled"><span><strong>Account security</strong><small>Sign out, revoke sessions, and recover access.</small></span><button className="text-button" onClick={() => router.push("/auth")} type="button">Open</button></div><div className="setting-row disabled"><span><strong>Account deletion</strong><small>Requires password reauthentication and confirmation.</small></span><button className="text-button" onClick={() => router.push("/auth")} type="button">Open</button></div><div className="setting-row disabled"><span><strong>Data export</strong><small>Export and consent controls are not connected yet.</small></span><span className="setting-value">Planned</span></div></div>
               </SurfaceCard>
             </section>
           ) : null}
@@ -362,9 +392,9 @@ export default function HomePage() {
           {notice}
         </div>
       ) : null}
-      <Dialog open={languageDialogOpen} title="Choose languages" description="The language registry will report exact AI capabilities in M2." onClose={() => setLanguageDialogOpen(false)}>
+      <Dialog open={languageDialogOpen} title={`Choose ${languageDialogTarget} language`} description="Selection updates this conversation workspace. Capability status remains honest and provider-independent." onClose={() => setLanguageDialogOpen(false)}>
         <div className="dialog-options">
-          {LANGUAGE_OPTIONS.map((language) => <button className="dialog-option" key={language.code} onClick={() => { setLanguageDialogOpen(false); showNotice(`${language.name} selected for UI preview.`); }} type="button"><span className="language-code">{language.code.toUpperCase()}</span><span><strong>{language.name}</strong><small>{language.nativeName} · {language.direction === "rtl" ? "RTL" : "LTR"}</small></span><span className="chevron" aria-hidden="true">›</span></button>)}
+          {LANGUAGE_OPTIONS.map((language) => <button className="dialog-option" key={language.code} onClick={() => chooseLanguage(language.code)} type="button"><span className="language-code">{language.code.toUpperCase()}</span><span><strong>{language.name}</strong><small>{language.nativeName} · {language.direction === "rtl" ? "RTL" : "LTR"}</small></span><span className="chevron" aria-hidden="true">{language.code === (languageDialogTarget === "source" ? sourceLanguage : targetLanguage) ? "✓" : "›"}</span></button>)}
         </div>
       </Dialog>
     </main>

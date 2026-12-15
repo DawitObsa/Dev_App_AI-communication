@@ -98,7 +98,8 @@ h2 { margin-bottom: 0; color: var(--green-deep); font: 500 21px Georgia, serif; 
 .language-card strong { display: block; margin-bottom: 3px; font-size: 13px; }
 .language-card small { display: block; color: #84928b; font-size: 10px; }
 .chevron { margin-left: auto; color: #8ea29a; }
-.swap-button { display: grid; width: 29px; height: 29px; flex: 0 0 29px; place-items: center; border: 1px solid #d5e3d8; border-radius: 50%; color: #5b8b70; background: #fff; font-size: 15px; }
+.swap-button { display: grid; width: 29px; height: 29px; flex: 0 0 29px; place-items: center; border: 1px solid #d5e3d8; border-radius: 50%; color: #5b8b70; background: #fff; cursor: pointer; font-size: 15px; transition: .2s ease; }
+.swap-button:hover { border-color: #a8cbb2; color: var(--green-deep); background: #f7fbf7; transform: rotate(180deg); }
 .capability-disclaimer { margin: 17px 0 0; color: #8b9992; font-size: 10px; }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(290px, .9fr); gap: 20px; margin-top: 20px; }
 .card-surface { border: 1px solid var(--line); border-radius: 13px; background: var(--surface); box-shadow: var(--shadow); }
@@ -136,6 +137,7 @@ h2 { margin-bottom: 0; color: var(--green-deep); font: 500 21px Georgia, serif; 
 .search-field { flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; color: var(--soft-muted); background: #fbfcfa; }
 .search-field input { width: 100%; min-height: 37px; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 11px; }
 .filter-button { min-height: 37px; padding: 0 13px; border: 1px solid var(--line); border-radius: 7px; color: #607a6d; background: #fff; cursor: pointer; font-size: 11px; font-weight: 700; }
+.filter-button:disabled { cursor: wait; opacity: .6; }
 .screen-state { min-height: 235px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .screen-state-icon { display: grid; width: 58px; height: 58px; place-items: center; margin: 16px 0 15px; border: 1px solid #c9e6d1; border-radius: 50%; color: var(--green); background: #eef8f0; box-shadow: 0 0 0 10px #f6fbf5; font-size: 20px; }
 .screen-state.planned .screen-state-icon { border-color: #d9d4f2; color: #716da8; background: #f2effb; box-shadow: 0 0 0 10px #faf9fe; }
