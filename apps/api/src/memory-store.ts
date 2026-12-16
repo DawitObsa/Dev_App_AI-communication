@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ConversationRecord, MessageRecord, PasswordResetRecord, SessionRecord, Storage, UserRecord } from "./types.js";
+import type { AuditEventRecord, ConversationRecord, DeletionOptions, MessageRecord, PasswordResetRecord, SessionRecord, Storage, UserRecord } from "./types.js";
 
 export class MemoryStore implements Storage {
   readonly users = new Map<string, UserRecord>();
@@ -7,6 +7,7 @@ export class MemoryStore implements Storage {
   readonly passwordResets = new Map<string, PasswordResetRecord>();
   readonly conversations = new Map<string, ConversationRecord>();
   readonly messages = new Map<string, MessageRecord>();
+  readonly auditEvents: AuditEventRecord[] = [];
 
   async createUser(input: { email: string; displayName: string; passwordHash: string }): Promise<UserRecord> {
     if ([...this.users.values()].some((user) => user.email === input.email)) throw new Error("DUPLICATE_EMAIL");
@@ -29,13 +30,38 @@ export class MemoryStore implements Storage {
     if (user) this.users.set(userId, { ...user, passwordHash, updatedAt: new Date() });
   }
 
-  async deleteUserAndPersonalData(userId: string): Promise<void> {
+  async deleteUserAndPersonalData(userId: string, options: DeletionOptions = {}): Promise<void> {
+    const usersSnapshot = new Map(this.users);
+    const sessionsSnapshot = new Map(this.sessions);
+    const passwordResetsSnapshot = new Map(this.passwordResets);
+    const conversationsSnapshot = new Map(this.conversations);
+    const messagesSnapshot = new Map(this.messages);
+    const auditEventsSnapshot = [...this.auditEvents];
     const conversationIds = [...this.conversations.values()].filter((conversation) => conversation.ownerId === userId).map((conversation) => conversation.id);
-    for (const id of conversationIds) this.conversations.delete(id);
-    for (const [id, message] of this.messages) if (message.ownerId === userId || conversationIds.includes(message.conversationId)) this.messages.delete(id);
-    for (const [id, session] of this.sessions) if (session.userId === userId) this.sessions.delete(id);
-    for (const [id, reset] of this.passwordResets) if (reset.userId === userId) this.passwordResets.delete(id);
-    this.users.delete(userId);
+    try {
+      for (const id of conversationIds) this.conversations.delete(id);
+      for (const [id, message] of this.messages) if (message.ownerId === userId || conversationIds.includes(message.conversationId)) this.messages.delete(id);
+      for (const [id, session] of this.sessions) if (session.userId === userId) this.sessions.delete(id);
+      for (const [id, reset] of this.passwordResets) if (reset.userId === userId) this.passwordResets.delete(id);
+      for (let index = this.auditEvents.length - 1; index >= 0; index -= 1) if (this.auditEvents[index]?.userId === userId) this.auditEvents.splice(index, 1);
+      this.users.delete(userId);
+      if (options.afterPersonalDataDeleted) await options.afterPersonalDataDeleted();
+      await this.createAuditEvent({ eventType: "account_deletion", outcome: "success", userId, client: options.auditClient });
+    } catch (error) {
+      this.users.clear(); for (const [id, value] of usersSnapshot) this.users.set(id, value);
+      this.sessions.clear(); for (const [id, value] of sessionsSnapshot) this.sessions.set(id, value);
+      this.passwordResets.clear(); for (const [id, value] of passwordResetsSnapshot) this.passwordResets.set(id, value);
+      this.conversations.clear(); for (const [id, value] of conversationsSnapshot) this.conversations.set(id, value);
+      this.messages.clear(); for (const [id, value] of messagesSnapshot) this.messages.set(id, value);
+      this.auditEvents.splice(0, this.auditEvents.length, ...auditEventsSnapshot);
+      throw error;
+    }
+  }
+
+  async createAuditEvent(input: Omit<AuditEventRecord, "id" | "createdAt">): Promise<AuditEventRecord> {
+    const event: AuditEventRecord = { id: randomUUID(), ...input, createdAt: new Date() };
+    this.auditEvents.push(event);
+    return event;
   }
 
   async createSession(input: Omit<SessionRecord, "id">): Promise<SessionRecord> {

@@ -155,6 +155,24 @@ describe("authentication and persistence boundaries", () => {
     await freshApp.close();
   });
 
+  it("records fixed-schema security events without secrets", async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ store, config });
+    const registered = await register(app, "audit-events@example.com", "mobile");
+    const login = await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: "audit-events@example.com", password, client: "mobile" } });
+    const loginToken = login.json().sessionToken as string;
+    const logout = await app.inject({ method: "POST", url: "/v1/auth/logout", headers: { authorization: `Bearer ${registered.body.sessionToken}` } });
+    const revoke = await app.inject({ method: "POST", url: "/v1/auth/sessions/revoke-all", headers: { authorization: `Bearer ${loginToken}` } });
+    const unauthorized = await app.inject({ method: "GET", url: "/v1/conversations" });
+    expect(logout.statusCode).toBe(204);
+    expect(revoke.statusCode).toBe(204);
+    expect(unauthorized.statusCode).toBe(401);
+    const eventTypes = store.auditEvents.map((event) => event.eventType);
+    expect(eventTypes).toEqual(expect.arrayContaining(["registration", "login", "logout", "session_revocation", "authorization_failure"]));
+    expect(JSON.stringify(store.auditEvents)).not.toMatch(/password|token|secret|credential/i);
+    await app.close();
+  });
+
   it("enforces the configured rate limit", async () => {
     const app = buildApp({ store: new MemoryStore(), config: { ...config, authRateLimitMax: 2 } });
     await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: "rate@example.com", password } });

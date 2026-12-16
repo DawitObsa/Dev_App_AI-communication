@@ -1,5 +1,5 @@
 import mongoose, { type Model } from "mongoose";
-import type { ConversationRecord, MessageRecord, PasswordResetRecord, SessionRecord, UserRecord } from "./types.js";
+import type { AuditEventRecord, ConversationRecord, MessageRecord, PasswordResetRecord, SessionRecord, UserRecord } from "./types.js";
 
 const { model, models, Schema } = mongoose;
 type Stored<T> = T & { _id: string };
@@ -54,8 +54,19 @@ const messageSchema = new Schema<Stored<MessageRecord>>({
 }, { versionKey: false });
 messageSchema.index({ ownerId: 1, conversationId: 1, createdAt: 1 });
 
+const auditEventSchema = new Schema<Stored<AuditEventRecord>>({
+  _id: { type: String, required: true },
+  eventType: { type: String, enum: ["registration", "login", "logout", "session_revocation", "authorization_failure", "account_deletion"], required: true },
+  outcome: { type: String, enum: ["success", "failure"], required: true },
+  userId: { type: String, index: true },
+  client: { type: String, enum: ["web", "mobile"] },
+  createdAt: { type: Date, required: true, index: true },
+}, { versionKey: false });
+auditEventSchema.index({ eventType: 1, createdAt: -1 });
+
 export const UserModel: Model<Stored<UserRecord>> = (models.User as Model<Stored<UserRecord>> | undefined) ?? model<Stored<UserRecord>>("User", userSchema);
 export const SessionModel: Model<Stored<SessionRecord>> = (models.Session as Model<Stored<SessionRecord>> | undefined) ?? model<Stored<SessionRecord>>("Session", sessionSchema);
 export const PasswordResetModel: Model<Stored<PasswordResetRecord>> = (models.PasswordReset as Model<Stored<PasswordResetRecord>> | undefined) ?? model<Stored<PasswordResetRecord>>("PasswordReset", passwordResetSchema);
 export const ConversationModel: Model<Stored<ConversationRecord>> = (models.Conversation as Model<Stored<ConversationRecord>> | undefined) ?? model<Stored<ConversationRecord>>("Conversation", conversationSchema);
 export const MessageModel: Model<Stored<MessageRecord>> = (models.Message as Model<Stored<MessageRecord>> | undefined) ?? model<Stored<MessageRecord>>("Message", messageSchema);
+export const AuditEventModel: Model<Stored<AuditEventRecord>> = (models.AuditEvent as Model<Stored<AuditEventRecord>> | undefined) ?? model<Stored<AuditEventRecord>>("AuditEvent", auditEventSchema);

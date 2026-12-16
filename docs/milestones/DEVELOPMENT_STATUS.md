@@ -1,8 +1,25 @@
 # Development Status
 
-**Date:** 2026-12-15
-**Current milestone:** MVP web stabilization and publication preparation
-**State:** Web audit and approved UX improvements completed. No-cost translation adapter remains disabled by default; provider activation, MongoDB runtime verification, and public deployment remain blocked pending approval and infrastructure.
+**Date:** 2026-12-16
+**Current milestone:** M14.1 Universal Data Protection Hardening
+**State:** M14.1 implementation is complete and scoped for review. Transactional account deletion, rollback coverage, and fixed-schema security audit events are implemented. No paid service, deployment, credential change, or provider activation was performed.
+
+## M14.1 implementation
+
+Implemented:
+
+- MongoDB account deletion runs in a session transaction and removes the user, sessions, password-reset records, conversations, messages, and prior user audit records atomically.
+- A forced post-delete failure test verifies transaction rollback preserves all related records.
+- The memory store has equivalent rollback behavior for deterministic local tests.
+- Fixed-schema audit events cover registration, login success/failure, logout, session revocation, authenticated ownership failures, and account deletion.
+- Audit records intentionally exclude passwords, session tokens, reset tokens, message content, raw audio, credentials, and arbitrary request data.
+- Account deletion is reauthenticated by the existing password-protected route and the success event is created inside the same MongoDB transaction.
+
+Remaining M14.1 risks:
+
+- The last Atlas retry was blocked by the current runner IP not being allowed by Atlas. The earlier connected run executed the deletion transaction test successfully; rerun the full suite after the runner IP is permitted.
+- Audit writes are currently best-effort and silently fail closed to avoid leaking sensitive data; production alerting and durable audit delivery are still required.
+- Data export, consent records, configurable retention, backups, restore drills, and recovery runbooks remain unimplemented.
 
 ## What was inspected
 

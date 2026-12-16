@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { connect } from "mongoose";
-import { ConversationModel, MessageModel, PasswordResetModel, SessionModel, UserModel } from "./mongo-models.js";
-import type { ConversationRecord, MessageRecord, PasswordResetRecord, SessionRecord, Storage, UserRecord } from "./types.js";
+import mongoose, { connect } from "mongoose";
+import { AuditEventModel, ConversationModel, MessageModel, PasswordResetModel, SessionModel, UserModel } from "./mongo-models.js";
+import type { AuditEventRecord, ConversationRecord, DeletionOptions, MessageRecord, PasswordResetRecord, SessionRecord, Storage, UserRecord } from "./types.js";
 
 function record<T extends { _id?: string }>(value: T): Omit<T, "_id"> & { id: string } {
   const { _id, ...rest } = value;
@@ -32,16 +32,29 @@ export class MongoStore implements Storage {
     await UserModel.updateOne({ _id: userId }, { $set: { passwordHash, updatedAt: new Date() } });
   }
 
-  async deleteUserAndPersonalData(userId: string): Promise<void> {
-    const conversations = await ConversationModel.find({ ownerId: userId }).select({ _id: 1 }).lean();
-    const conversationIds = conversations.map((conversation) => String(conversation._id));
-    await Promise.all([
-      MessageModel.deleteMany({ $or: [{ ownerId: userId }, { conversationId: { $in: conversationIds } }] }),
-      ConversationModel.deleteMany({ ownerId: userId }),
-      SessionModel.deleteMany({ userId }),
-      PasswordResetModel.deleteMany({ userId }),
-      UserModel.deleteOne({ _id: userId }),
-    ]);
+  async deleteUserAndPersonalData(userId: string, options: DeletionOptions = {}): Promise<void> {
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const conversations = await ConversationModel.find({ ownerId: userId }).select({ _id: 1 }).session(session).lean();
+        const conversationIds = conversations.map((conversation) => String(conversation._id));
+        await MessageModel.deleteMany({ $or: [{ ownerId: userId }, { conversationId: { $in: conversationIds } }] }).session(session);
+        await ConversationModel.deleteMany({ ownerId: userId }).session(session);
+        await SessionModel.deleteMany({ userId }).session(session);
+        await PasswordResetModel.deleteMany({ userId }).session(session);
+        await AuditEventModel.deleteMany({ userId }).session(session);
+        await UserModel.deleteOne({ _id: userId }).session(session);
+        if (options.afterPersonalDataDeleted) await options.afterPersonalDataDeleted();
+        await AuditEventModel.create([{ _id: randomUUID(), eventType: "account_deletion", outcome: "success", userId, client: options.auditClient, createdAt: new Date() }], { session });
+      });
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async createAuditEvent(input: Omit<AuditEventRecord, "id" | "createdAt">): Promise<AuditEventRecord> {
+    const created = await AuditEventModel.create({ _id: randomUUID(), ...input, createdAt: new Date() });
+    return record(created.toObject() as AuditEventRecord & { _id: string }) as AuditEventRecord;
   }
 
   async createSession(input: Omit<SessionRecord, "id">): Promise<SessionRecord> {

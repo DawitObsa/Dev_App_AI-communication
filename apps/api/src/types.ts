@@ -50,12 +50,30 @@ export type PasswordResetRecord = {
   usedAt: Date | null;
 };
 
+export type AuditEventType = "registration" | "login" | "logout" | "session_revocation" | "authorization_failure" | "account_deletion";
+export type AuditOutcome = "success" | "failure";
+
+export type AuditEventRecord = {
+  id: string;
+  eventType: AuditEventType;
+  outcome: AuditOutcome;
+  userId?: string;
+  client?: ClientKind;
+  createdAt: Date;
+};
+
+export type DeletionOptions = {
+  auditClient?: ClientKind;
+  afterPersonalDataDeleted?: () => Promise<void>;
+};
+
 export interface Storage {
   createUser(input: { email: string; displayName: string; passwordHash: string }): Promise<UserRecord>;
   findUserByEmail(email: string): Promise<UserRecord | null>;
   findUserById(id: string): Promise<UserRecord | null>;
   updatePassword(userId: string, passwordHash: string): Promise<void>;
-  deleteUserAndPersonalData(userId: string): Promise<void>;
+  deleteUserAndPersonalData(userId: string, options?: DeletionOptions): Promise<void>;
+  createAuditEvent(input: Omit<AuditEventRecord, "id" | "createdAt">): Promise<AuditEventRecord>;
   createSession(input: Omit<SessionRecord, "id">): Promise<SessionRecord>;
   findActiveSessionByTokenHash(tokenHash: string, now: Date): Promise<SessionRecord | null>;
   revokeSession(sessionId: string, revokedAt: Date): Promise<void>;

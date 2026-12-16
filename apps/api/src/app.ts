@@ -7,7 +7,7 @@ import { registrySnapshot } from "@uac/language-registry";
 import { accountDeleteSchema, conversationCreateSchema, loginSchema, messageCreateSchema, passwordResetConfirmSchema, passwordResetRequestSchema, registerSchema, translationRequestSchema } from "@uac/validation";
 import type { AppConfig } from "./config.js";
 import { hashOpaqueToken, hashPassword, constantTimeStringEqual, createOpaqueToken, verifyPassword } from "./security.js";
-import type { AuthContext, ClientKind, Storage, UserRecord } from "./types.js";
+import type { AuditEventRecord, AuthContext, ClientKind, Storage, UserRecord } from "./types.js";
 import { createTranslator, TranslationProviderError, type Translator } from "./translation.js";
 
 declare module "fastify" {
@@ -82,6 +82,14 @@ async function startSession(store: Storage, user: UserRecord, client: ClientKind
   return { token, session };
 }
 
+async function recordAuditEvent(store: Storage, input: Omit<AuditEventRecord, "id" | "createdAt">): Promise<void> {
+  try {
+    await store.createAuditEvent(input);
+  } catch {
+    // Audit failures must never expose credentials or request data to clients.
+  }
+}
+
 export function buildApp({ store, config, translator = createTranslator(config) }: { store: Storage; config: AppConfig; translator?: Translator | null }): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
   const authRateWindow = new Map<string, { startedAt: number; count: number }>();
@@ -109,6 +117,14 @@ export function buildApp({ store, config, translator = createTranslator(config) 
 
   app.addHook("preHandler", async (request) => {
     request.auth = await authenticate(request, store);
+  });
+
+  app.addHook("onResponse", async (request, reply) => {
+    const isAuthenticationRoute = /^\/v1\/auth\/(register|login|password-reset\/request)$/.test(request.url);
+    const isAuthenticatedOwnershipFailure = Boolean(request.auth) && reply.statusCode === 404;
+    if (!isAuthenticationRoute && (reply.statusCode === 401 || reply.statusCode === 403 || isAuthenticatedOwnershipFailure)) {
+      await recordAuditEvent(store, { eventType: "authorization_failure", outcome: "failure", userId: request.auth?.user.id, client: request.auth?.session.client });
+    }
   });
 
   app.get("/health", async () => ({ status: "ok", storage: config.storage }));
@@ -140,14 +156,21 @@ export function buildApp({ store, config, translator = createTranslator(config) 
     if (!parsed.success) return validationError(reply, parsed.error);
     const input = parsed.data;
     const existing = await store.findUserByEmail(input.email);
-    if (existing) return reply.code(409).send({ error: "email_unavailable" });
+    if (existing) {
+      await recordAuditEvent(store, { eventType: "registration", outcome: "failure", client: input.client });
+      return reply.code(409).send({ error: "email_unavailable" });
+    }
     try {
       const user = await store.createUser({ email: input.email, displayName: input.displayName, passwordHash: await hashPassword(input.password) });
       const started = await startSession(store, user, input.client, config);
+      await recordAuditEvent(store, { eventType: "registration", outcome: "success", userId: user.id, client: input.client });
       if (input.client === "web") sessionCookie(reply, started.token, config);
       return reply.code(201).send({ user: publicUser(user), ...(input.client === "mobile" ? { sessionToken: started.token } : {}) });
     } catch (error) {
-      if (error instanceof Error && error.message === "DUPLICATE_EMAIL") return reply.code(409).send({ error: "email_unavailable" });
+      if (error instanceof Error && error.message === "DUPLICATE_EMAIL") {
+        await recordAuditEvent(store, { eventType: "registration", outcome: "failure", client: input.client });
+        return reply.code(409).send({ error: "email_unavailable" });
+      }
       throw error;
     }
   });
@@ -158,8 +181,12 @@ export function buildApp({ store, config, translator = createTranslator(config) 
     const input = parsed.data;
     const user = await store.findUserByEmail(input.email);
     const valid = user ? await verifyPassword(input.password, user.passwordHash) : false;
-    if (!user || !valid) return reply.code(401).send({ error: "invalid_credentials" });
+    if (!user || !valid) {
+      await recordAuditEvent(store, { eventType: "login", outcome: "failure", userId: user?.id, client: input.client });
+      return reply.code(401).send({ error: "invalid_credentials" });
+    }
     const started = await startSession(store, user, input.client, config);
+    await recordAuditEvent(store, { eventType: "login", outcome: "success", userId: user.id, client: input.client });
     if (input.client === "web") sessionCookie(reply, started.token, config);
     return { user: publicUser(user), ...(input.client === "mobile" ? { sessionToken: started.token } : {}) };
   });
@@ -175,6 +202,8 @@ export function buildApp({ store, config, translator = createTranslator(config) 
     const auth = requireAuth(request, reply);
     if (!auth) return;
     await store.revokeSession(auth.session.id, new Date());
+    await recordAuditEvent(store, { eventType: "logout", outcome: "success", userId: auth.user.id, client: auth.session.client });
+    await recordAuditEvent(store, { eventType: "session_revocation", outcome: "success", userId: auth.user.id, client: auth.session.client });
     clearSessionCookie(reply, config);
     return reply.code(204).send();
   });
@@ -184,6 +213,7 @@ export function buildApp({ store, config, translator = createTranslator(config) 
     const auth = requireAuth(request, reply);
     if (!auth) return;
     await store.revokeAllSessions(auth.user.id, new Date());
+    await recordAuditEvent(store, { eventType: "session_revocation", outcome: "success", userId: auth.user.id, client: auth.session.client });
     clearSessionCookie(reply, config);
     return reply.code(204).send();
   });
@@ -195,7 +225,7 @@ export function buildApp({ store, config, translator = createTranslator(config) 
     const parsed = accountDeleteSchema.safeParse(request.body);
     if (!parsed.success) return validationError(reply, parsed.error);
     if (!(await verifyPassword(parsed.data.password, auth.user.passwordHash))) return reply.code(403).send({ error: "invalid_password" });
-    await store.deleteUserAndPersonalData(auth.user.id);
+    await store.deleteUserAndPersonalData(auth.user.id, { auditClient: auth.session.client });
     clearSessionCookie(reply, config);
     return reply.code(204).send();
   });

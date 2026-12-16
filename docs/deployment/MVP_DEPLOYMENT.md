@@ -34,7 +34,7 @@ WEB_ORIGIN=http://localhost:3000
 COOKIE_SECURE=false
 ```
 
-Do not commit `apps/api/.env`, credentials, or Atlas connection strings. Verify the local MongoDB server is running before starting the API. MongoDB runtime testing has not been claimed in this workspace because `mongod`, `mongosh`, and Docker are unavailable.
+Do not commit `apps/api/.env`, credentials, or Atlas connection strings. Verify the local MongoDB server is running before starting the API. Atlas persistence was previously verified with the private test configuration, including message persistence and owner isolation. The M14.1 transaction/audit suite requires the test runner IP to be present in the Atlas access list; the latest retry was blocked by Atlas IP access and did not change credentials or network settings.
 
 ## Web deployment
 
