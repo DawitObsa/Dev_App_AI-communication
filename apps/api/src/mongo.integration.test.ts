@@ -17,7 +17,7 @@ mongoTest("MongoDB persistence integration", () => {
   beforeAll(async () => {
     await connectMongo(testUri);
     app = buildApp({ store, config, translator: null });
-  });
+  }, 30_000);
 
   afterAll(async () => {
     if (firstUserId) await store.deleteUserAndPersonalData(firstUserId);
@@ -48,5 +48,5 @@ mongoTest("MongoDB persistence integration", () => {
     expect(history.json().conversations).toHaveLength(1);
     const otherOwner = await app.inject({ method: "GET", url: `/v1/conversations/${conversationId}`, headers: { authorization: `Bearer ${secondBody.sessionToken}` } });
     expect(otherOwner.statusCode).toBe(404);
-  });
+  }, 30_000);
 });
