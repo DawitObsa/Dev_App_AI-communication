@@ -59,6 +59,7 @@ The API cannot use its default in-memory store for public deployment. A private 
 - Keep `TRANSLATION_PROVIDER_URL` and `TRANSLATION_PROVIDER_API_KEY` server-only.
 - Use a shared rate-limit store for multi-instance deployment; the current local limiter is memory-scoped.
 - Configure transaction, audit, export, consent, backup, restore, and incident controls from `docs/security/PRODUCTION_DATA_CONTROLS.md`.
+- Review `docs/security/ATLAS_BACKUP_AND_RESTORE_RUNBOOK.md` and `docs/security/AUDIT_MONITORING_AND_ALERTING.md` before enabling retention cleanup or production operations.
 
 The API and web are separate deployment concerns. Vercel can serve the Next.js web app, but the API must also be deployed to an HTTPS-capable Node.js host or an explicitly approved serverless arrangement. The deployed API origin must be reachable from the web build, allow the exact web origin through CORS, and use secure HTTP-only cookies. A web deployment without a separately reachable API is not a functioning public MVP.
 
@@ -120,6 +121,9 @@ WEB_ORIGIN=https://<vercel-web-domain>
 COOKIE_SECURE=true
 SESSION_TTL_DAYS=30
 AUTH_RATE_LIMIT_MAX=20
+DATA_RETENTION_DAYS=0
+DATA_RETENTION_CLEANUP_ENABLED=false
+DATA_RETENTION_BATCH_SIZE=100
 TRANSLATION_PROVIDER_URL=
 TRANSLATION_PROVIDER_API_KEY=
 ```
@@ -160,6 +164,9 @@ From the deployed web origin, verify registration, login, conversation creation,
 - API responses allow only the exact configured web origin and credentials.
 - Requests from an unrelated origin are rejected by CORS.
 - Restarting the API does not remove MongoDB-backed conversations.
+- `GET /v1/auth/export` returns only the authenticated user's versioned export and contains no password/session/credential fields.
+- Consent history is available through the authenticated `/v1/auth/consents` endpoints.
+- Retention cleanup remains disabled unless `DATA_RETENTION_CLEANUP_ENABLED=true` and a positive `DATA_RETENTION_DAYS` value are explicitly configured.
 
 ### 5. Publication gate
 

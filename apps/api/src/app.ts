@@ -4,7 +4,7 @@ import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { registrySnapshot } from "@uac/language-registry";
-import { accountDeleteSchema, conversationCreateSchema, loginSchema, messageCreateSchema, passwordResetConfirmSchema, passwordResetRequestSchema, registerSchema, translationRequestSchema } from "@uac/validation";
+import { accountDeleteSchema, consentSchema, conversationCreateSchema, loginSchema, messageCreateSchema, passwordResetConfirmSchema, passwordResetRequestSchema, registerSchema, translationRequestSchema } from "@uac/validation";
 import type { AppConfig } from "./config.js";
 import { hashOpaqueToken, hashPassword, constantTimeStringEqual, createOpaqueToken, verifyPassword } from "./security.js";
 import type { AuditEventRecord, AuthContext, ClientKind, Storage, UserRecord } from "./types.js";
@@ -21,6 +21,10 @@ const CSRF_COOKIE = "uac_csrf";
 
 function publicUser(user: UserRecord) {
   return { id: user.id, email: user.email, displayName: user.displayName, createdAt: user.createdAt };
+}
+
+function publicConsent(consent: { id: string; purpose: string; policyVersion: string; granted: boolean; createdAt: Date }) {
+  return { id: consent.id, purpose: consent.purpose, policyVersion: consent.policyVersion, granted: consent.granted, createdAt: consent.createdAt };
 }
 
 function parseBearer(request: FastifyRequest): string | null {
@@ -195,6 +199,34 @@ export function buildApp({ store, config, translator = createTranslator(config) 
     const auth = requireAuth(request, reply);
     if (!auth) return;
     return { user: publicUser(auth.user), session: { expiresAt: auth.session.expiresAt } };
+  });
+
+  app.get("/v1/auth/export", async (request, reply) => {
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const data = await store.exportUserData(auth.user.id);
+    if (!data) return reply.code(404).send({ error: "user_not_found" });
+    await recordAuditEvent(store, { eventType: "data_export", outcome: "success", userId: auth.user.id, client: auth.session.client });
+    reply.header("content-type", "application/json; charset=utf-8");
+    reply.header("content-disposition", "attachment; filename=universal-data-export.json");
+    return data;
+  });
+
+  app.get("/v1/auth/consents", async (request, reply) => {
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    return { consents: (await store.listConsents(auth.user.id)).map(publicConsent) };
+  });
+
+  app.post("/v1/auth/consents", async (request, reply) => {
+    if (!requireCsrf(request, reply)) return;
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const parsed = consentSchema.safeParse(request.body);
+    if (!parsed.success) return validationError(reply, parsed.error);
+    const consent = await store.createConsent({ userId: auth.user.id, ...parsed.data });
+    await recordAuditEvent(store, { eventType: "consent_change", outcome: "success", userId: auth.user.id, client: auth.session.client });
+    return reply.code(201).send({ consent: publicConsent(consent) });
   });
 
   app.post("/v1/auth/logout", async (request, reply) => {

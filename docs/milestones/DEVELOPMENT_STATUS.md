@@ -1,8 +1,25 @@
 # Development Status
 
 **Date:** 2026-12-16
-**Current milestone:** M14.1 Universal Data Protection Hardening
-**State:** M14.1 implementation is complete and scoped for review. Transactional account deletion, rollback coverage, and fixed-schema security audit events are implemented. No paid service, deployment, credential change, or provider activation was performed.
+**Current milestone:** M14.2 Universal Operational Data Controls
+**State:** M14.2 local implementation and documentation are complete and scoped for review. Export, consent, bounded retention, backup/recovery runbooks, and audit-monitoring design are implemented without enabling paid infrastructure. No deployment, credential change, or provider activation was performed.
+
+## M14.2 implementation
+
+Implemented:
+
+- Authenticated `GET /v1/auth/export` produces a versioned JSON export derived from the authenticated user, containing only that user's account metadata, conversations/messages, and consent history.
+- Export responses omit password hashes, session/token hashes, reset records, audit records, credentials, and raw audio, and emit a fixed download filename.
+- Authenticated consent endpoints persist append-only purpose, policy version, granted state, ownership, and timestamp records for the approved privacy purposes.
+- Retention configuration is disabled by default. When explicitly enabled with a positive day count, cleanup runs in bounded batches and removes only expired conversations/messages.
+- Retention cleanup does not remove users, sessions, consent records, or audit events, and MongoDB cleanup uses a transaction.
+- Atlas tier-conditional backup guidance, separate-test-database restore steps, and audit monitoring/alerting design are documented.
+
+M14.2 limitations:
+
+- The actual Atlas tier is not recorded in source and cannot be inferred from the private URI. No backup feature was enabled.
+- `mongodump`, `mongorestore`, and `mongosh` are unavailable in this workspace, so no real restore drill was executed.
+- No production scheduler, export object store, download throttling, external metrics sink, alert channel, tamper-evident audit store, or legal-hold workflow is implemented.
 
 ## M14.1 implementation
 
@@ -19,7 +36,7 @@ Remaining M14.1 risks:
 
 - The last Atlas retry was blocked by the current runner IP not being allowed by Atlas. The earlier connected run executed the deletion transaction test successfully; rerun the full suite after the runner IP is permitted.
 - Audit writes are currently best-effort and silently fail closed to avoid leaking sensitive data; production alerting and durable audit delivery are still required.
-- Data export, consent records, configurable retention, backups, restore drills, and recovery runbooks remain unimplemented.
+- Data export, consent records, and bounded retention are implemented locally; backup configuration, real restore drills, retention propagation, and recovery runbooks remain operational gaps.
 
 ## What was inspected
 
@@ -49,9 +66,9 @@ Known partials:
 
 - The web and mobile dashboards load owner-scoped conversation history through the API; memory storage resets when the API restarts.
 - Password recovery intentionally does not email or reveal reset tokens; no delivery provider has been approved.
-- MongoDB deletion is multi-operation and needs production transaction/backup review. Export, audit events, consent records, and encrypted offline stores remain future work.
+- MongoDB deletion is transactional and tested; backup/recovery controls, encrypted offline stores, and production retention policy remain future work.
 - AI, speech, translation, raw-audio processing, offline models, OCR/documents, groups, and calls are not implemented or simulated.
-- Production controls are planned in `docs/security/PRODUCTION_DATA_CONTROLS.md`; transactions, audit storage, exports, consent records, backups, and recovery are not implemented.
+- Production controls are tracked in `docs/security/PRODUCTION_DATA_CONTROLS.md`; exports, consent, and bounded retention are implemented, while backup configuration, restore drills, external alerting, and recovery ownership remain pending.
 
 ## M3 client integration completed in this continuation
 
@@ -92,7 +109,7 @@ Known partials:
 - Language source/target selection and swapping now update the active conversation pair and capability status.
 - Conversation history search, refresh, no-match, loading, and retryable error states are functional.
 - Original-text visibility and save-confirmation settings now affect the current conversation session; future repair preference remains explicitly unconnected.
-- Account security and deletion links now point to the existing authenticated account screen; data export remains planned.
+- Account security and deletion links point to the existing authenticated account screen; the export API is implemented, but a dedicated account-screen download control remains planned.
 - Responsive browser layout and accessibility foundations were preserved and improved without starting M4 or M5.
 - Web verification passed on commit `7011596`: typecheck, ESLint, 3 tests, production build, and diff validation.
 

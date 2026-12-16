@@ -21,4 +21,10 @@ describe("API environment configuration", () => {
     expect(config.storage).toBe("mongo");
     expect(config.cookieSecure).toBe(true);
   });
+
+  it("keeps retention cleanup disabled unless an explicit positive policy is configured", () => {
+    expect(loadConfig({}).dataRetentionDays).toBeNull();
+    expect(loadConfig({ DATA_RETENTION_DAYS: "30", DATA_RETENTION_CLEANUP_ENABLED: "true" })).toMatchObject({ dataRetentionDays: 30, retentionCleanupEnabled: true, retentionBatchSize: 100 });
+    expect(() => loadConfig({ DATA_RETENTION_CLEANUP_ENABLED: "true" })).toThrow("DATA_RETENTION_DAYS");
+  });
 });

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "./app.js";
 import type { AppConfig } from "./config.js";
 import { MemoryStore } from "./memory-store.js";
+import { runConfiguredRetentionCleanup } from "./retention.js";
 
 const config: AppConfig = {
   nodeEnv: "test",
@@ -12,6 +13,9 @@ const config: AppConfig = {
   cookieSecure: false,
   sessionTtlMs: 30 * 24 * 60 * 60 * 1_000,
   authRateLimitMax: 100,
+  dataRetentionDays: null,
+  retentionCleanupEnabled: false,
+  retentionBatchSize: 100,
 };
 
 const password = "SecurePassword123";
@@ -170,6 +174,55 @@ describe("authentication and persistence boundaries", () => {
     const eventTypes = store.auditEvents.map((event) => event.eventType);
     expect(eventTypes).toEqual(expect.arrayContaining(["registration", "login", "logout", "session_revocation", "authorization_failure"]));
     expect(JSON.stringify(store.auditEvents)).not.toMatch(/password|token|secret|credential/i);
+    await app.close();
+  });
+
+  it("exports only the authenticated user's data and records consent history", async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ store, config });
+    const first = await register(app, "export-owner@example.com", "mobile");
+    const second = await register(app, "export-other@example.com", "mobile");
+    const created = await app.inject({ method: "POST", url: "/v1/conversations", headers: { authorization: `Bearer ${first.body.sessionToken}` }, payload: { sourceLanguage: "om", targetLanguage: "ar", title: "Private export conversation" } });
+    const conversationId = created.json().conversation.id as string;
+    await app.inject({ method: "POST", url: `/v1/conversations/${conversationId}/messages`, headers: { authorization: `Bearer ${first.body.sessionToken}` }, payload: { sourceLanguage: "om", targetLanguage: "ar", originalText: "Only the owner should receive this" } });
+    const consent = await app.inject({ method: "POST", url: "/v1/auth/consents", headers: { authorization: `Bearer ${first.body.sessionToken}` }, payload: { purpose: "conversation_persistence", policyVersion: "privacy-2026-12", granted: true } });
+    const firstExport = await app.inject({ method: "GET", url: "/v1/auth/export", headers: { authorization: `Bearer ${first.body.sessionToken}` } });
+    const secondExport = await app.inject({ method: "GET", url: "/v1/auth/export", headers: { authorization: `Bearer ${second.body.sessionToken}` } });
+    const unauthenticated = await app.inject({ method: "GET", url: "/v1/auth/export" });
+    expect(consent.statusCode).toBe(201);
+    expect(consent.json().consent).toMatchObject({ purpose: "conversation_persistence", policyVersion: "privacy-2026-12", granted: true });
+    expect(consent.json().consent.userId).toBeUndefined();
+    expect(firstExport.statusCode).toBe(200);
+    expect(firstExport.headers["content-disposition"]).toContain("universal-data-export.json");
+    expect(firstExport.json()).toMatchObject({ format: "universal-ai-communication-user-data", version: 1, conversations: [{ title: "Private export conversation", messages: [{ originalText: "Only the owner should receive this" }] }], consents: [{ purpose: "conversation_persistence", policyVersion: "privacy-2026-12", granted: true }] });
+    expect(firstExport.body).not.toMatch(/passwordHash|tokenHash|sessionToken|secret|credential/i);
+    expect(secondExport.statusCode).toBe(200);
+    expect(secondExport.json().conversations).toHaveLength(0);
+    expect(secondExport.body).not.toContain("Only the owner should receive this");
+    expect(unauthenticated.statusCode).toBe(401);
+    expect(store.auditEvents.map((event) => event.eventType)).toEqual(expect.arrayContaining(["data_export", "consent_change"]));
+    await app.close();
+  });
+
+  it("applies an explicitly enabled bounded retention policy without deleting accounts", async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ store, config });
+    const registered = await register(app, "retention@example.com", "mobile");
+    const oldConversation = await app.inject({ method: "POST", url: "/v1/conversations", headers: { authorization: `Bearer ${registered.body.sessionToken}` }, payload: { sourceLanguage: "om", targetLanguage: "ar", title: "Expired conversation" } });
+    const oldConversationId = oldConversation.json().conversation.id as string;
+    await app.inject({ method: "POST", url: `/v1/conversations/${oldConversationId}/messages`, headers: { authorization: `Bearer ${registered.body.sessionToken}` }, payload: { sourceLanguage: "om", targetLanguage: "ar", originalText: "Expired private message" } });
+    const oldRecord = store.conversations.get(oldConversationId);
+    if (!oldRecord) throw new Error("Missing test conversation");
+    store.conversations.set(oldConversationId, { ...oldRecord, updatedAt: new Date("2020-01-01T00:00:00.000Z") });
+    const recent = await store.createConversation({ ownerId: registered.body.user.id, sourceLanguage: "om", targetLanguage: "ar", title: "Recent conversation" });
+    const result = await runConfiguredRetentionCleanup(store, { ...config, dataRetentionDays: 30, retentionCleanupEnabled: true, retentionBatchSize: 1 }, new Date("2026-01-01T00:00:00.000Z"));
+    expect(result).toMatchObject({ enabled: true, deletedConversations: 1 });
+    expect(store.conversations.has(oldConversationId)).toBe(false);
+    expect(store.messages.size).toBe(0);
+    expect(store.conversations.has(recent.id)).toBe(true);
+    expect(await store.findUserById(registered.body.user.id)).not.toBeNull();
+    expect([...store.sessions.values()].some((session) => session.userId === registered.body.user.id)).toBe(true);
+    expect(store.auditEvents.some((event) => event.userId === registered.body.user.id)).toBe(true);
     await app.close();
   });
 

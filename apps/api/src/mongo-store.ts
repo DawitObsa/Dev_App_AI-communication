@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import mongoose, { connect } from "mongoose";
-import { AuditEventModel, ConversationModel, MessageModel, PasswordResetModel, SessionModel, UserModel } from "./mongo-models.js";
-import type { AuditEventRecord, ConversationRecord, DeletionOptions, MessageRecord, PasswordResetRecord, SessionRecord, Storage, UserRecord } from "./types.js";
+import { AuditEventModel, ConsentModel, ConversationModel, MessageModel, PasswordResetModel, SessionModel, UserModel } from "./mongo-models.js";
+import type { AuditEventRecord, ConsentRecord, ConversationRecord, DeletionOptions, ExportMessageRecord, MessageRecord, PasswordResetRecord, SessionRecord, Storage, UserDataExport, UserRecord } from "./types.js";
 
 function record<T extends { _id?: string }>(value: T): Omit<T, "_id"> & { id: string } {
   const { _id, ...rest } = value;
@@ -42,6 +42,7 @@ export class MongoStore implements Storage {
         await ConversationModel.deleteMany({ ownerId: userId }).session(session);
         await SessionModel.deleteMany({ userId }).session(session);
         await PasswordResetModel.deleteMany({ userId }).session(session);
+        await ConsentModel.deleteMany({ userId }).session(session);
         await AuditEventModel.deleteMany({ userId }).session(session);
         await UserModel.deleteOne({ _id: userId }).session(session);
         if (options.afterPersonalDataDeleted) await options.afterPersonalDataDeleted();
@@ -55,6 +56,62 @@ export class MongoStore implements Storage {
   async createAuditEvent(input: Omit<AuditEventRecord, "id" | "createdAt">): Promise<AuditEventRecord> {
     const created = await AuditEventModel.create({ _id: randomUUID(), ...input, createdAt: new Date() });
     return record(created.toObject() as AuditEventRecord & { _id: string }) as AuditEventRecord;
+  }
+
+  async createConsent(input: Omit<ConsentRecord, "id" | "createdAt">): Promise<ConsentRecord> {
+    const created = await ConsentModel.create({ _id: randomUUID(), ...input, createdAt: new Date() });
+    return record(created.toObject() as ConsentRecord & { _id: string }) as ConsentRecord;
+  }
+
+  async listConsents(userId: string): Promise<ConsentRecord[]> {
+    const consents = await ConsentModel.find({ userId }).sort({ createdAt: 1 }).lean();
+    return consents.map((consent) => record(consent as ConsentRecord & { _id: string }) as ConsentRecord);
+  }
+
+  async exportUserData(userId: string): Promise<UserDataExport | null> {
+    const user = await UserModel.findById(userId).lean();
+    if (!user) return null;
+    const conversations = await ConversationModel.find({ ownerId: userId }).sort({ createdAt: 1 }).lean();
+    const conversationIds = conversations.map((conversation) => String(conversation._id));
+    const messages = conversationIds.length === 0 ? [] : await MessageModel.find({ ownerId: userId, conversationId: { $in: conversationIds } }).sort({ createdAt: 1 }).lean();
+    const messagesByConversation = new Map<string, ExportMessageRecord[]>();
+    for (const message of messages) {
+      const exported = record(message as MessageRecord & { _id: string }) as ExportMessageRecord;
+      const list = messagesByConversation.get(exported.conversationId) ?? [];
+      list.push({ id: exported.id, conversationId: exported.conversationId, sourceLanguage: exported.sourceLanguage, targetLanguage: exported.targetLanguage, originalText: exported.originalText, translatedText: exported.translatedText, confidence: exported.confidence, createdAt: exported.createdAt });
+      messagesByConversation.set(exported.conversationId, list);
+    }
+    const consentRecords = await this.listConsents(userId);
+    return {
+      format: "universal-ai-communication-user-data",
+      version: 1,
+      exportedAt: new Date(),
+      user: { id: String(user._id), email: user.email, displayName: user.displayName, createdAt: user.createdAt, updatedAt: user.updatedAt },
+      consents: consentRecords.map((consent) => ({ id: consent.id, purpose: consent.purpose, policyVersion: consent.policyVersion, granted: consent.granted, createdAt: consent.createdAt })),
+      conversations: conversations.map((conversation) => {
+        const converted = record(conversation as ConversationRecord & { _id: string }) as ConversationRecord;
+        return { id: converted.id, title: converted.title, sourceLanguage: converted.sourceLanguage, targetLanguage: converted.targetLanguage, createdAt: converted.createdAt, updatedAt: converted.updatedAt, messages: messagesByConversation.get(converted.id) ?? [] };
+      }),
+    };
+  }
+
+  async deleteExpiredConversations(cutoff: Date, limit: number): Promise<number> {
+    if (!Number.isInteger(limit) || limit < 1) throw new Error("RETENTION_LIMIT_INVALID");
+    const session = await mongoose.startSession();
+    let deletedCount = 0;
+    try {
+      await session.withTransaction(async () => {
+        const expired = await ConversationModel.find({ updatedAt: { $lt: cutoff } }).select({ _id: 1 }).sort({ updatedAt: 1 }).limit(limit).session(session).lean();
+        const conversationIds = expired.map((conversation) => String(conversation._id));
+        if (conversationIds.length === 0) return;
+        await MessageModel.deleteMany({ conversationId: { $in: conversationIds } }).session(session);
+        await ConversationModel.deleteMany({ _id: { $in: conversationIds } }).session(session);
+        deletedCount = conversationIds.length;
+      });
+      return deletedCount;
+    } finally {
+      await session.endSession();
+    }
   }
 
   async createSession(input: Omit<SessionRecord, "id">): Promise<SessionRecord> {

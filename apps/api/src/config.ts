@@ -10,6 +10,9 @@ const environmentSchema = z.object({
   COOKIE_SECURE: z.enum(["true", "false"]).default("false").transform((value: "true" | "false") => value === "true"),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1_000).default(20),
+  DATA_RETENTION_DAYS: z.coerce.number().int().min(0).max(3_650).default(0),
+  DATA_RETENTION_CLEANUP_ENABLED: z.enum(["true", "false"]).default("false").transform((value: "true" | "false") => value === "true"),
+  DATA_RETENTION_BATCH_SIZE: z.coerce.number().int().min(1).max(1_000).default(100),
   TRANSLATION_PROVIDER_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   TRANSLATION_PROVIDER_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().min(1).optional()),
 });
@@ -24,6 +27,9 @@ export type AppConfig = {
   cookieSecure: boolean;
   sessionTtlMs: number;
   authRateLimitMax: number;
+  dataRetentionDays: number | null;
+  retentionCleanupEnabled: boolean;
+  retentionBatchSize: number;
   translationProviderUrl?: string;
   translationProviderApiKey?: string;
 };
@@ -38,6 +44,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     if (!parsed.COOKIE_SECURE) throw new Error("COOKIE_SECURE=true is required in production");
     if (!parsed.WEB_ORIGIN.startsWith("https://")) throw new Error("WEB_ORIGIN must use HTTPS in production");
   }
+  if (parsed.DATA_RETENTION_CLEANUP_ENABLED && parsed.DATA_RETENTION_DAYS === 0) {
+    throw new Error("DATA_RETENTION_DAYS must be greater than zero when cleanup is enabled");
+  }
   return {
     nodeEnv: parsed.NODE_ENV,
     host: parsed.API_HOST,
@@ -48,6 +57,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     cookieSecure: parsed.COOKIE_SECURE,
     sessionTtlMs: parsed.SESSION_TTL_DAYS * 24 * 60 * 60 * 1_000,
     authRateLimitMax: parsed.AUTH_RATE_LIMIT_MAX,
+    dataRetentionDays: parsed.DATA_RETENTION_DAYS === 0 ? null : parsed.DATA_RETENTION_DAYS,
+    retentionCleanupEnabled: parsed.DATA_RETENTION_CLEANUP_ENABLED,
+    retentionBatchSize: parsed.DATA_RETENTION_BATCH_SIZE,
     translationProviderUrl: parsed.TRANSLATION_PROVIDER_URL,
     translationProviderApiKey: parsed.TRANSLATION_PROVIDER_API_KEY,
   };

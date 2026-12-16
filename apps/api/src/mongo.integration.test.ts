@@ -15,6 +15,7 @@ mongoTest("MongoDB persistence integration", () => {
   let firstUserId: string | undefined;
   let secondUserId: string | undefined;
   let deletionUserId: string | undefined;
+  let controlsUserId: string | undefined;
 
   beforeAll(async () => {
     await connectMongo(testUri);
@@ -22,7 +23,7 @@ mongoTest("MongoDB persistence integration", () => {
   }, 30_000);
 
   afterAll(async () => {
-    const cleanupIds = [firstUserId, secondUserId, deletionUserId].filter((id): id is string => Boolean(id));
+    const cleanupIds = [firstUserId, secondUserId, deletionUserId, controlsUserId].filter((id): id is string => Boolean(id));
     for (const userId of cleanupIds) await store.deleteUserAndPersonalData(userId);
     if (cleanupIds.length > 0) await AuditEventModel.deleteMany({ userId: { $in: cleanupIds } });
     await app?.close();
@@ -88,5 +89,28 @@ mongoTest("MongoDB persistence integration", () => {
     expect(deletionEvents).toHaveLength(1);
     expect(JSON.stringify(deletionEvents[0])).not.toMatch(/password|token|secret|credential/i);
     deletionUserId = undefined;
+  }, 30_000);
+
+  it("persists consent records, scoped exports, and bounded retention cleanup", async () => {
+    const suffix = Math.random().toString(36).slice(2);
+    const registered = await app.inject({ method: "POST", url: "/v1/auth/register", payload: { displayName: "Mongo Controls Test", email: `mongo-controls-${suffix}@example.test`, password: "SecurePassword123", client: "mobile" } });
+    expect(registered.statusCode).toBe(201);
+    const body = registered.json() as { user: { id: string }; sessionToken: string };
+    controlsUserId = body.user.id;
+    const consent = await app.inject({ method: "POST", url: "/v1/auth/consents", headers: { authorization: `Bearer ${body.sessionToken}` }, payload: { purpose: "conversation_persistence", policyVersion: "privacy-2026-12", granted: true } });
+    expect(consent.statusCode).toBe(201);
+    const created = await app.inject({ method: "POST", url: "/v1/conversations", headers: { authorization: `Bearer ${body.sessionToken}` }, payload: { sourceLanguage: "om", targetLanguage: "ar", title: "Mongo export" } });
+    const conversationId = (created.json() as { conversation: { id: string } }).conversation.id;
+    await app.inject({ method: "POST", url: `/v1/conversations/${conversationId}/messages`, headers: { authorization: `Bearer ${body.sessionToken}` }, payload: { sourceLanguage: "om", targetLanguage: "ar", originalText: "Mongo export message" } });
+    const exported = await app.inject({ method: "GET", url: "/v1/auth/export", headers: { authorization: `Bearer ${body.sessionToken}` } });
+    expect(exported.statusCode).toBe(200);
+    expect(exported.json()).toMatchObject({ conversations: [{ title: "Mongo export", messages: [{ originalText: "Mongo export message" }] }], consents: [{ purpose: "conversation_persistence", policyVersion: "privacy-2026-12", granted: true }] });
+    expect(exported.body).not.toMatch(/passwordHash|tokenHash|sessionToken|secret|credential/i);
+
+    const oldOne = await store.createConversation({ ownerId: controlsUserId, sourceLanguage: "om", targetLanguage: "ar", title: "Old one" });
+    const oldTwo = await store.createConversation({ ownerId: controlsUserId, sourceLanguage: "om", targetLanguage: "ar", title: "Old two" });
+    await ConversationModel.updateMany({ _id: { $in: [oldOne.id, oldTwo.id] } }, { $set: { updatedAt: new Date("2020-01-01T00:00:00.000Z") } });
+    expect(await store.deleteExpiredConversations(new Date("2026-01-01T00:00:00.000Z"), 1)).toBe(1);
+    expect(await ConversationModel.countDocuments({ _id: { $in: [oldOne.id, oldTwo.id] } })).toBe(1);
   }, 30_000);
 });

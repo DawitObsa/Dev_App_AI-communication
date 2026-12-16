@@ -16,7 +16,7 @@ Implement the full runtime registry for languages, scripts, directions, provider
 
 ## M3 — Backend, MongoDB Atlas, and authentication — approved local slice implemented
 
-The local implementation includes a modular Fastify REST API, strict Zod validation, scrypt password hashing, opaque expiring/revocable sessions, secure web cookies, Expo SecureStore mobile sessions, memory persistence for tests/local development, and an optional Mongoose adapter for the intended MongoDB/Atlas path. Conversation/message ownership, CSRF, rate limiting, account deletion, and personal-data deletion are tested. Atlas provisioning, email delivery, exports, audit events, consent records, WebSockets, and production retention/backup policy remain incomplete. M4 has not started.
+The local implementation includes a modular Fastify REST API, strict Zod validation, scrypt password hashing, opaque expiring/revocable sessions, secure web cookies, Expo SecureStore mobile sessions, memory persistence for tests/local development, and an optional Mongoose adapter for the intended MongoDB/Atlas path. Conversation/message ownership, CSRF, rate limiting, account deletion, personal-data deletion, owner-scoped exports, consent records, and bounded retention cleanup are tested. Atlas backup/restore execution, external alerting, WebSockets, and production retention operations remain incomplete. M4 has not started.
 
 ## M4 — Cloud translation provider adapters
 

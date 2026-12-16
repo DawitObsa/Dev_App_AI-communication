@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { messageCreateSchema, passwordSchema } from "./index";
+import { consentSchema, messageCreateSchema, passwordSchema } from "./index";
 
 describe("shared validation", () => {
   it("rejects weak passwords", () => {
@@ -14,5 +14,10 @@ describe("shared validation", () => {
       rawAudio: "should-not-be-accepted",
     });
     expect(result.success).toBe(false);
+  });
+
+  it("accepts only approved consent purposes and policy versions", () => {
+    expect(consentSchema.safeParse({ purpose: "conversation_persistence", policyVersion: "privacy-2026-12", granted: true }).success).toBe(true);
+    expect(consentSchema.safeParse({ purpose: "unknown", policyVersion: "privacy-2026-12", granted: true }).success).toBe(false);
   });
 });

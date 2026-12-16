@@ -50,7 +50,30 @@ export type PasswordResetRecord = {
   usedAt: Date | null;
 };
 
-export type AuditEventType = "registration" | "login" | "logout" | "session_revocation" | "authorization_failure" | "account_deletion";
+export type ConsentPurpose = "conversation_persistence" | "transcription" | "recording" | "provider_processing" | "offline_synchronization" | "dataset_contribution";
+
+export type ConsentRecord = {
+  id: string;
+  userId: string;
+  purpose: ConsentPurpose;
+  policyVersion: string;
+  granted: boolean;
+  createdAt: Date;
+};
+
+export type ExportMessageRecord = Omit<MessageRecord, "ownerId">;
+export type ExportConversationRecord = Omit<ConversationRecord, "ownerId"> & { messages: ExportMessageRecord[] };
+
+export type UserDataExport = {
+  format: "universal-ai-communication-user-data";
+  version: 1;
+  exportedAt: Date;
+  user: Omit<UserRecord, "passwordHash">;
+  consents: Omit<ConsentRecord, "userId">[];
+  conversations: ExportConversationRecord[];
+};
+
+export type AuditEventType = "registration" | "login" | "logout" | "session_revocation" | "authorization_failure" | "account_deletion" | "data_export" | "consent_change";
 export type AuditOutcome = "success" | "failure";
 
 export type AuditEventRecord = {
@@ -74,6 +97,10 @@ export interface Storage {
   updatePassword(userId: string, passwordHash: string): Promise<void>;
   deleteUserAndPersonalData(userId: string, options?: DeletionOptions): Promise<void>;
   createAuditEvent(input: Omit<AuditEventRecord, "id" | "createdAt">): Promise<AuditEventRecord>;
+  createConsent(input: Omit<ConsentRecord, "id" | "createdAt">): Promise<ConsentRecord>;
+  listConsents(userId: string): Promise<ConsentRecord[]>;
+  exportUserData(userId: string): Promise<UserDataExport | null>;
+  deleteExpiredConversations(cutoff: Date, limit: number): Promise<number>;
   createSession(input: Omit<SessionRecord, "id">): Promise<SessionRecord>;
   findActiveSessionByTokenHash(tokenHash: string, now: Date): Promise<SessionRecord | null>;
   revokeSession(sessionId: string, revokedAt: Date): Promise<void>;

@@ -34,6 +34,21 @@ export const passwordResetConfirmSchema = z.object({
   password: passwordSchema,
 });
 
+export const consentPurposeSchema = z.enum([
+  "conversation_persistence",
+  "transcription",
+  "recording",
+  "provider_processing",
+  "offline_synchronization",
+  "dataset_contribution",
+]);
+
+export const consentSchema = z.object({
+  purpose: consentPurposeSchema,
+  policyVersion: z.string().trim().min(1).max(64),
+  granted: z.boolean(),
+});
+
 export const conversationCreateSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   sourceLanguage: z.string().trim().min(2).max(12),
@@ -61,3 +76,4 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type ConversationCreateInput = z.infer<typeof conversationCreateSchema>;
 export type MessageCreateInput = z.infer<typeof messageCreateSchema>;
 export type TranslationRequestInput = z.infer<typeof translationRequestSchema>;
+export type ConsentInput = z.infer<typeof consentSchema>;

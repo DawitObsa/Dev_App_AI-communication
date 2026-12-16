@@ -24,8 +24,11 @@ Legend: `[x]` verified implementation, `[~]` partial or foundation, `[ ]` planne
 - [x] Credential-free production configuration validation and opt-in MongoDB integration test harness.
 - [x] MongoDB transactional account deletion and rollback coverage; Atlas access must be available when running the integration suite.
 - [x] Fixed-schema audit events for registration, login, logout, session revocation, authorization failures, and account deletion.
-- [ ] Data export, consent records, backups, restore drills, and incident runbooks.
-- [ ] Configurable retention and deletion propagation across future stores.
+- [x] Authenticated owner-scoped JSON data export excluding credentials and security-token records.
+- [x] Timestamped consent records with purpose, policy version, grant state, and ownership checks.
+- [x] Explicitly enabled, bounded retention cleanup for expired conversations/messages with account/session/audit safety boundaries.
+- [~] Atlas backup/recovery and audit monitoring runbooks documented; actual tier confirmation, restore drill, alert delivery, and incident ownership remain pending.
+- [ ] Configurable retention propagation across future object stores, offline queues, and legal holds.
 
 ## M2 language and capability registry
 
