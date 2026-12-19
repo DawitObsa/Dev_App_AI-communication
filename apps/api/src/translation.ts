@@ -1,6 +1,7 @@
 import type { TranslationUsagePolicy } from "@uac/contracts";
 import { getDirectionCapabilities, type LanguageCode, type TranslationCapabilityOverride } from "@uac/language-registry";
 import type { AppConfig } from "./config.js";
+import { createGoogleTranslationAdapter } from "./google-translation.js";
 
 export type TranslationInput = { sourceLanguage: LanguageCode; targetLanguage: LanguageCode; text: string };
 export type TranslationExecutionContext = { usageKey?: string };
@@ -29,7 +30,8 @@ export type TranslationErrorCode =
   | "provider_timeout"
   | "provider_invalid_response"
   | "provider_unavailable"
-  | "provider_rate_limited";
+  | "provider_rate_limited"
+  | "provider_authentication_failed";
 
 type ProviderErrorCode = Exclude<TranslationErrorCode, "unsupported_language_pair" | "translation_request_too_large" | "translation_rate_limited" | "translation_usage_limited">;
 
@@ -225,5 +227,8 @@ export class LibreTranslateAdapter implements Translator {
 }
 
 export function createTranslator(config: AppConfig): Translator | null {
+  if (config.googleTranslateEnabled && config.googleTranslateProjectId) {
+    return createGoogleTranslationAdapter({ projectId: config.googleTranslateProjectId, location: config.googleTranslateLocation });
+  }
   return config.translationProviderUrl ? new LibreTranslateAdapter(config.translationProviderUrl, config.translationProviderApiKey) : null;
 }

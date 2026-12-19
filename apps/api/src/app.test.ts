@@ -16,6 +16,8 @@ const config: AppConfig = {
   dataRetentionDays: null,
   retentionCleanupEnabled: false,
   retentionBatchSize: 100,
+  googleTranslateEnabled: false,
+  googleTranslateLocation: "global",
 };
 
 const password = "SecurePassword123";

@@ -21,6 +21,7 @@
     "@uac/validation": "workspace:*",
     "dotenv": "17.2.3",
     "fastify": "5.12.9",
+    "google-auth-library": "9.15.1",
     "mongoose": "9.13.5",
     "zod": "4.6.7"
   },

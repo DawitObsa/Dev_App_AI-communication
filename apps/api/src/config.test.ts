@@ -7,6 +7,7 @@ describe("API environment configuration", () => {
     expect(config.nodeEnv).toBe("development");
     expect(config.storage).toBe("memory");
     expect(config.cookieSecure).toBe(false);
+    expect(config.googleTranslateEnabled).toBe(false);
   });
 
   it("requires MongoDB and secure HTTPS cookies for production", () => {
@@ -26,5 +27,10 @@ describe("API environment configuration", () => {
     expect(loadConfig({}).dataRetentionDays).toBeNull();
     expect(loadConfig({ DATA_RETENTION_DAYS: "30", DATA_RETENTION_CLEANUP_ENABLED: "true" })).toMatchObject({ dataRetentionDays: 30, retentionCleanupEnabled: true, retentionBatchSize: 100 });
     expect(() => loadConfig({ DATA_RETENTION_CLEANUP_ENABLED: "true" })).toThrow("DATA_RETENTION_DAYS");
+  });
+
+  it("requires a project identifier only when Google Translation is explicitly enabled", () => {
+    expect(() => loadConfig({ GOOGLE_TRANSLATE_ENABLED: "true" })).toThrow("GOOGLE_TRANSLATE_PROJECT_ID");
+    expect(loadConfig({ GOOGLE_TRANSLATE_ENABLED: "true", GOOGLE_TRANSLATE_PROJECT_ID: "project-id" })).toMatchObject({ googleTranslateEnabled: true, googleTranslateLocation: "global" });
   });
 });

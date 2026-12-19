@@ -15,6 +15,9 @@ const environmentSchema = z.object({
   DATA_RETENTION_BATCH_SIZE: z.coerce.number().int().min(1).max(1_000).default(100),
   TRANSLATION_PROVIDER_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   TRANSLATION_PROVIDER_API_KEY: z.preprocess((value) => value === "" ? undefined : value, z.string().min(1).optional()),
+  GOOGLE_TRANSLATE_ENABLED: z.enum(["true", "false"]).default("false").transform((value: "true" | "false") => value === "true"),
+  GOOGLE_TRANSLATE_PROJECT_ID: z.preprocess((value) => value === "" ? undefined : value, z.string().min(1).optional()),
+  GOOGLE_TRANSLATE_LOCATION: z.string().min(1).default("global"),
 });
 
 export type AppConfig = {
@@ -32,6 +35,9 @@ export type AppConfig = {
   retentionBatchSize: number;
   translationProviderUrl?: string;
   translationProviderApiKey?: string;
+  googleTranslateEnabled: boolean;
+  googleTranslateProjectId?: string;
+  googleTranslateLocation: string;
 };
 
 export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -46,6 +52,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   }
   if (parsed.DATA_RETENTION_CLEANUP_ENABLED && parsed.DATA_RETENTION_DAYS === 0) {
     throw new Error("DATA_RETENTION_DAYS must be greater than zero when cleanup is enabled");
+  }
+  if (parsed.GOOGLE_TRANSLATE_ENABLED && !parsed.GOOGLE_TRANSLATE_PROJECT_ID) {
+    throw new Error("GOOGLE_TRANSLATE_PROJECT_ID is required when GOOGLE_TRANSLATE_ENABLED=true");
   }
   return {
     nodeEnv: parsed.NODE_ENV,
@@ -62,5 +71,8 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     retentionBatchSize: parsed.DATA_RETENTION_BATCH_SIZE,
     translationProviderUrl: parsed.TRANSLATION_PROVIDER_URL,
     translationProviderApiKey: parsed.TRANSLATION_PROVIDER_API_KEY,
+    googleTranslateEnabled: parsed.GOOGLE_TRANSLATE_ENABLED,
+    googleTranslateProjectId: parsed.GOOGLE_TRANSLATE_PROJECT_ID,
+    googleTranslateLocation: parsed.GOOGLE_TRANSLATE_LOCATION,
   };
 }
