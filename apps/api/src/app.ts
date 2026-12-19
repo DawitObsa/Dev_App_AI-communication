@@ -8,7 +8,7 @@ import { accountDeleteSchema, consentSchema, conversationCreateSchema, loginSche
 import type { AppConfig } from "./config.js";
 import { hashOpaqueToken, hashPassword, constantTimeStringEqual, createOpaqueToken, verifyPassword } from "./security.js";
 import type { AuditEventRecord, AuthContext, ClientKind, Storage, UserRecord } from "./types.js";
-import { createTranslator, TranslationProviderError, type Translator } from "./translation.js";
+import { createTranslator, TranslationError, TranslationOrchestrator, type Translator } from "./translation.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -96,6 +96,7 @@ async function recordAuditEvent(store: Storage, input: Omit<AuditEventRecord, "i
 
 export function buildApp({ store, config, translator = createTranslator(config) }: { store: Storage; config: AppConfig; translator?: Translator | null }): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
+  const translationOrchestrator = translator ? new TranslationOrchestrator(translator) : null;
   const authRateWindow = new Map<string, { startedAt: number; count: number }>();
   app.decorateRequest("auth", null);
   void app.register(cookie);
@@ -133,18 +134,18 @@ export function buildApp({ store, config, translator = createTranslator(config) 
 
   app.get("/health", async () => ({ status: "ok", storage: config.storage }));
 
-  app.get("/v1/capabilities", async () => registrySnapshot());
+  app.get("/v1/capabilities", async () => registrySnapshot(translationOrchestrator?.capabilityOverrides()));
 
   app.post("/v1/translate", async (request, reply) => {
     const auth = requireAuth(request, reply);
     if (!auth) return;
     const parsed = translationRequestSchema.safeParse(request.body);
     if (!parsed.success) return validationError(reply, parsed.error);
-    if (!translator) return reply.code(503).send({ error: "translation_not_configured", message: "No approved translation provider is configured on the server." });
+    if (!translationOrchestrator) return reply.code(503).send({ error: "translation_not_configured", message: "No approved translation provider is configured on the server." });
     try {
-      return { translation: await translator.translate(parsed.data) };
+      return { translation: await translationOrchestrator.translate(parsed.data, { usageKey: request.ip }) };
     } catch (error) {
-      if (error instanceof TranslationProviderError) return reply.code(502).send({ error: error.code, message: error.message });
+      if (error instanceof TranslationError) return reply.code(error.httpStatus).send({ error: error.code, message: error.message });
       throw error;
     }
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consentSchema, messageCreateSchema, passwordSchema } from "./index";
+import { consentSchema, conversationCreateSchema, messageCreateSchema, passwordSchema, translationRequestSchema } from "./index";
 
 describe("shared validation", () => {
   it("rejects weak passwords", () => {
@@ -19,5 +19,12 @@ describe("shared validation", () => {
   it("accepts only approved consent purposes and policy versions", () => {
     expect(consentSchema.safeParse({ purpose: "conversation_persistence", policyVersion: "privacy-2026-12", granted: true }).success).toBe(true);
     expect(consentSchema.safeParse({ purpose: "unknown", policyVersion: "privacy-2026-12", granted: true }).success).toBe(false);
+  });
+
+  it("accepts only languages from the shared registry", () => {
+    expect(translationRequestSchema.safeParse({ sourceLanguage: "om", targetLanguage: "ar", text: "Akkam?" }).success).toBe(true);
+    expect(translationRequestSchema.safeParse({ sourceLanguage: "xx", targetLanguage: "ar", text: "Unknown" }).success).toBe(false);
+    expect(conversationCreateSchema.safeParse({ sourceLanguage: "en", targetLanguage: "fr" }).success).toBe(true);
+    expect(messageCreateSchema.safeParse({ sourceLanguage: "en", targetLanguage: "xx", originalText: "Unknown" }).success).toBe(false);
   });
 });

@@ -61,8 +61,33 @@ describe("authentication and persistence boundaries", () => {
     const registered = await register(app, "translation-configured@example.com", "mobile");
     const response = await app.inject({ method: "POST", url: "/v1/translate", headers: { authorization: `Bearer ${registered.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om", text: "Hello" } });
     expect(response.statusCode).toBe(200);
-    expect(response.json().translation).toEqual({ text: "Akkam", sourceLanguage: "ar", targetLanguage: "om", provider: "test-adapter" });
+    expect(response.json().translation).toMatchObject({ status: "translated", text: "Akkam", sourceLanguage: "ar", targetLanguage: "om", provider: "test-adapter" });
+    expect(response.json().translation.latencyMs).toEqual(expect.any(Number));
     expect(response.body).not.toContain("api_key");
+    await app.close();
+  });
+
+  it("reports only explicit provider capability evidence", async () => {
+    const app = buildApp({ store: new MemoryStore(), config, translator: {
+      id: "verified-test-provider",
+      getCapabilities: () => [{ sourceLanguage: "om", targetLanguage: "ar", status: "available", evidence: ["mock-provider-test"] }],
+      supports: () => true,
+      translate: async (input) => ({ text: "Akkam", sourceLanguage: input.sourceLanguage, targetLanguage: input.targetLanguage, provider: "verified-test-provider" }),
+    } });
+    const response = await app.inject({ method: "GET", url: "/v1/capabilities" });
+    expect(response.statusCode).toBe(200);
+    const snapshot = response.json();
+    expect(snapshot.directions.find((item: { sourceLanguage: string; targetLanguage: string }) => item.sourceLanguage === "om" && item.targetLanguage === "ar").capabilities["text-translation"]).toBe("available");
+    expect(snapshot.directions.find((item: { sourceLanguage: string; targetLanguage: string }) => item.sourceLanguage === "ar" && item.targetLanguage === "om").capabilities["text-translation"]).toBe("not-configured");
+    await app.close();
+  });
+
+  it("returns an explicit error for an unsupported language direction", async () => {
+    const app = buildApp({ store: new MemoryStore(), config, translator: { supports: () => false, translate: async (input) => ({ text: "never used", sourceLanguage: input.sourceLanguage, targetLanguage: input.targetLanguage, provider: "unsupported-test" }) } });
+    const registered = await register(app, "translation-unsupported@example.com", "mobile");
+    const response = await app.inject({ method: "POST", url: "/v1/translate", headers: { authorization: `Bearer ${registered.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om", text: "Hello" } });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().error).toBe("unsupported_language_pair");
     await app.close();
   });
 

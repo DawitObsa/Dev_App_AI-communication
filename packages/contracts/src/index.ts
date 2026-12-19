@@ -11,6 +11,23 @@ export const LANGUAGE_OPTIONS = [
 export type LanguageCode = (typeof LANGUAGE_OPTIONS)[number]["code"];
 export type TextDirection = "ltr" | "rtl";
 
+export type TranslationUsagePolicy = {
+  maxInputCharacters: number;
+  maxRequestsPerMinute: number;
+  maxCharactersPerMinute: number;
+};
+
+// There are seven registered languages and six priority requirements. The two
+// bidirectional requirements expand to eight concrete one-way pairs.
+export const PRIORITY_TRANSLATION_REQUIREMENTS = [
+  { id: "om-to-ar", label: "Afaan Oromoo → Arabic", directions: [{ sourceLanguage: "om", targetLanguage: "ar" }] },
+  { id: "ar-to-om", label: "Arabic → Afaan Oromoo", directions: [{ sourceLanguage: "ar", targetLanguage: "om" }] },
+  { id: "om-to-en", label: "Afaan Oromoo → English", directions: [{ sourceLanguage: "om", targetLanguage: "en" }] },
+  { id: "en-to-om", label: "English → Afaan Oromoo", directions: [{ sourceLanguage: "en", targetLanguage: "om" }] },
+  { id: "am-en", label: "Amharic ↔ English", directions: [{ sourceLanguage: "am", targetLanguage: "en" }, { sourceLanguage: "en", targetLanguage: "am" }] },
+  { id: "ar-en", label: "Arabic ↔ English", directions: [{ sourceLanguage: "ar", targetLanguage: "en" }, { sourceLanguage: "en", targetLanguage: "ar" }] },
+] as const;
+
 export type CapabilityStatus = "available" | "limited" | "not-configured" | "planned" | "unavailable";
 
 export type CapabilityId =

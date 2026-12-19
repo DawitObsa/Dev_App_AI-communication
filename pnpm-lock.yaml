@@ -203,6 +203,9 @@ importers:
       '@fastify/rate-limit':
         specifier: 11.3.0
         version: 11.3.0
+      '@uac/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@uac/language-registry':
         specifier: workspace:*
         version: link:../../packages/language-registry
@@ -384,6 +387,9 @@ importers:
 
   packages/validation:
     dependencies:
+      '@uac/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       zod:
         specifier: 4.6.7
         version: 4.6.7

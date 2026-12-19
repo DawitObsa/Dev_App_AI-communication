@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { LANGUAGE_OPTIONS, type LanguageCode } from "@uac/contracts";
+
+const languageCodeValues = LANGUAGE_OPTIONS.map((language) => language.code) as [LanguageCode, ...LanguageCode[]];
+export const languageCodeSchema = z.enum(languageCodeValues);
 
 export const clientKindSchema = z.enum(["web", "mobile"]).default("web");
 
@@ -51,14 +55,14 @@ export const consentSchema = z.object({
 
 export const conversationCreateSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
-  sourceLanguage: z.string().trim().min(2).max(12),
-  targetLanguage: z.string().trim().min(2).max(12),
+  sourceLanguage: languageCodeSchema,
+  targetLanguage: languageCodeSchema,
 });
 
 export const messageCreateSchema = z
   .object({
-    sourceLanguage: z.string().trim().min(2).max(12),
-    targetLanguage: z.string().trim().min(2).max(12),
+    sourceLanguage: languageCodeSchema,
+    targetLanguage: languageCodeSchema,
     originalText: z.string().trim().min(1).max(20_000),
     translatedText: z.string().trim().max(20_000).optional(),
     confidence: z.number().min(0).max(1).optional(),
@@ -66,8 +70,8 @@ export const messageCreateSchema = z
   .strict();
 
 export const translationRequestSchema = z.object({
-  sourceLanguage: z.string().trim().min(2).max(12),
-  targetLanguage: z.string().trim().min(2).max(12),
+  sourceLanguage: languageCodeSchema,
+  targetLanguage: languageCodeSchema,
   text: z.string().trim().min(1).max(20_000),
 });
 

@@ -1,4 +1,5 @@
 import { CAPABILITY_LABELS, LANGUAGE_OPTIONS, type CapabilityId, type CapabilityStatus, type LanguageCode } from "@uac/contracts";
+export type { LanguageCode } from "@uac/contracts";
 
 export type CapabilityQuality = "experimental" | "evaluated" | "production" | "retired";
 
@@ -20,6 +21,13 @@ export type DirectionCapabilityRecord = {
   qualityStatus: CapabilityQuality;
   evidence: string[];
   capabilities: Record<CapabilityId, CapabilityStatus>;
+};
+
+export type TranslationCapabilityOverride = {
+  sourceLanguage: LanguageCode;
+  targetLanguage: LanguageCode;
+  status: Extract<CapabilityStatus, "available" | "limited" | "not-configured" | "unavailable">;
+  evidence?: string[];
 };
 
 const capabilityIds = Object.keys(CAPABILITY_LABELS) as CapabilityId[];
@@ -71,6 +79,16 @@ export function getCapabilitySummaries(sourceLanguage: LanguageCode, targetLangu
   return capabilityIds.map((id) => ({ id, label: CAPABILITY_LABELS[id], status: direction?.capabilities[id] ?? "unavailable", detail: direction?.capabilities[id] === "not-configured" ? "Provider/model not configured" : direction?.capabilities[id] === "unavailable" ? "No compatible model installed" : "Registry status" }));
 }
 
-export function registrySnapshot() {
-  return { version: "m2-local-1", languages: LANGUAGE_CAPABILITY_REGISTRY, directions: DIRECTION_CAPABILITY_REGISTRY };
+export function registrySnapshot(overrides: readonly TranslationCapabilityOverride[] = []) {
+  const overrideMap = new Map(overrides.map((override) => [`${override.sourceLanguage}:${override.targetLanguage}`, override]));
+  const directions = DIRECTION_CAPABILITY_REGISTRY.map((direction) => {
+    const override = overrideMap.get(`${direction.sourceLanguage}:${direction.targetLanguage}`);
+    if (!override) return direction;
+    return {
+      ...direction,
+      evidence: override.evidence ?? direction.evidence,
+      capabilities: { ...direction.capabilities, "text-translation": override.status },
+    };
+  });
+  return { version: "m2-local-1", languages: LANGUAGE_CAPABILITY_REGISTRY, directions };
 }

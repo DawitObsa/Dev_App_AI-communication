@@ -19,4 +19,12 @@ describe("language capability registry", () => {
     expect(DIRECTION_CAPABILITY_REGISTRY).toHaveLength(42);
     expect(registrySnapshot().version).toBe("m2-local-1");
   });
+
+  it("can expose provider evidence without changing unverified defaults", () => {
+    const snapshot = registrySnapshot([{ sourceLanguage: "om", targetLanguage: "ar", status: "available", evidence: ["mock-provider-test"] }]);
+    const direction = snapshot.directions.find((item) => item.sourceLanguage === "om" && item.targetLanguage === "ar");
+    expect(direction?.capabilities["text-translation"]).toBe("available");
+    expect(direction?.evidence).toEqual(["mock-provider-test"]);
+    expect(snapshot.directions.find((item) => item.sourceLanguage === "ar" && item.targetLanguage === "om")?.capabilities["text-translation"]).toBe("not-configured");
+  });
 });
