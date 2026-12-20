@@ -16,6 +16,7 @@ const config: AppConfig = {
   dataRetentionDays: null,
   retentionCleanupEnabled: false,
   retentionBatchSize: 100,
+  cookieSameSite: "lax",
   googleTranslateEnabled: false,
   googleTranslateLocation: "global",
 };
@@ -28,6 +29,14 @@ function cookieValue(response: { headers: Record<string, unknown> }, name: strin
   const value = list.find((item) => item.startsWith(`${name}=`));
   if (!value) throw new Error(`Missing cookie ${name}`);
   return value.split(";", 1)[0];
+}
+
+function cookieHeader(response: { headers: Record<string, unknown> }, name: string): string {
+  const values = response.headers["set-cookie"] as string | string[] | undefined;
+  const list = Array.isArray(values) ? values : values ? [values] : [];
+  const value = list.find((item) => item.startsWith(`${name}=`));
+  if (!value) throw new Error(`Missing cookie ${name}`);
+  return value;
 }
 
 async function register(app: ReturnType<typeof buildApp>, email: string, client: "web" | "mobile" = "web") {
@@ -120,6 +129,63 @@ describe("authentication and persistence boundaries", () => {
     await app.close();
   });
 
+  it("applies the configured cookie policy without a Domain attribute", async () => {
+    const app = buildApp({ store: new MemoryStore(), config: { ...config, cookieSameSite: "none", cookieSecure: true } });
+    const registered = await register(app, "cookie-policy@example.com");
+    const sessionCookie = cookieHeader(registered.response, "uac_session");
+    expect(sessionCookie).toContain("HttpOnly");
+    expect(sessionCookie).toContain("Secure");
+    expect(sessionCookie).toContain("SameSite=None");
+    expect(sessionCookie).toContain("Path=/");
+    expect(sessionCookie).not.toMatch(/Domain=/i);
+
+    const csrf = await app.inject({ method: "GET", url: "/v1/auth/csrf", headers: { cookie: cookieValue(registered.response, "uac_session") } });
+    const csrfCookie = cookieHeader(csrf, "uac_csrf");
+    expect(csrfCookie).toContain("Secure");
+    expect(csrfCookie).toContain("SameSite=None");
+    expect(csrfCookie).toContain("Path=/");
+    expect(csrfCookie).not.toContain("HttpOnly");
+    expect(csrfCookie).not.toMatch(/Domain=/i);
+
+    const csrfToken = csrf.json().csrfToken as string;
+    const logout = await app.inject({ method: "POST", url: "/v1/auth/logout", headers: { cookie: `${cookieValue(registered.response, "uac_session")}; ${cookieValue(csrf, "uac_csrf")}`, "x-csrf-token": csrfToken } });
+    expect(logout.statusCode).toBe(204);
+    const clearedSession = cookieHeader(logout, "uac_session");
+    expect(clearedSession).toContain("Secure");
+    expect(clearedSession).toContain("SameSite=None");
+    expect(clearedSession).toContain("Path=/");
+    expect(clearedSession).not.toMatch(/Domain=/i);
+    await app.close();
+  });
+
+  it("clears the configured session cookie when deleting a web account", async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ store, config: { ...config, cookieSameSite: "strict", cookieSecure: true } });
+    const registered = await register(app, "cookie-account-deletion@example.com");
+    const sessionCookie = cookieValue(registered.response, "uac_session");
+    const csrf = await app.inject({ method: "GET", url: "/v1/auth/csrf", headers: { cookie: sessionCookie } });
+    const csrfCookie = cookieValue(csrf, "uac_csrf");
+    const deleted = await app.inject({
+      method: "DELETE",
+      url: "/v1/auth/account",
+      headers: { cookie: `${sessionCookie}; ${csrfCookie}`, "x-csrf-token": csrf.json().csrfToken as string },
+      payload: { password },
+    });
+
+    expect(deleted.statusCode).toBe(204);
+    expect(await store.findUserByEmail("cookie-account-deletion@example.com")).toBeNull();
+    const clearedSession = cookieHeader(deleted, "uac_session");
+    expect(clearedSession).toContain("HttpOnly");
+    expect(clearedSession).toContain("Secure");
+    expect(clearedSession).toContain("SameSite=Strict");
+    expect(clearedSession).toContain("Path=/");
+    expect(clearedSession).not.toMatch(/Domain=/i);
+
+    const afterDeletion = await app.inject({ method: "GET", url: "/v1/auth/me", headers: { cookie: sessionCookie } });
+    expect(afterDeletion.statusCode).toBe(401);
+    await app.close();
+  });
+
   it("prevents one user from reading or deleting another user's conversation", async () => {
     const store = new MemoryStore();
     const app = buildApp({ store, config });
@@ -147,6 +213,68 @@ describe("authentication and persistence boundaries", () => {
     const otherRead = await app.inject({ method: "GET", url: `/v1/conversations/${conversationId}/messages`, headers: auth(second.body.sessionToken as string) });
     expect(ownRead.json().messages).toHaveLength(1);
     expect(otherRead.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it("rejects client-supplied translated text on the ordinary message endpoint", async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ store, config });
+    const owner = await register(app, "client-translation@example.com", "mobile");
+    const created = await app.inject({ method: "POST", url: "/v1/conversations", headers: { authorization: `Bearer ${owner.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om" } });
+    const response = await app.inject({ method: "POST", url: `/v1/conversations/${created.json().conversation.id}/messages`, headers: { authorization: `Bearer ${owner.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om", originalText: "Hello", translatedText: "Fabricated translation" } });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toBe("validation_error");
+    expect(store.messages.size).toBe(0);
+    await app.close();
+  });
+
+  it("persists only the server-side translation result", async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ store, config, translator: { translate: async (input) => ({ text: "Server translation", sourceLanguage: input.sourceLanguage, targetLanguage: input.targetLanguage, provider: "test-provider", translationPath: "direct", intermediateLanguages: [] }) } });
+    const owner = await register(app, "server-translation@example.com", "mobile");
+    const created = await app.inject({ method: "POST", url: "/v1/conversations", headers: { authorization: `Bearer ${owner.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om" } });
+    const response = await app.inject({ method: "POST", url: `/v1/conversations/${created.json().conversation.id}/messages/translate`, headers: { authorization: `Bearer ${owner.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om", originalText: "Hello" } });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().message.translatedText).toBe("Server translation");
+    expect(response.json().translation.text).toBe("Server translation");
+    expect(store.messages.size).toBe(1);
+    await app.close();
+  });
+
+  it("does not persist a message after a failed translation", async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ store, config, translator: { translate: async () => { throw new Error("provider unavailable"); } } });
+    const owner = await register(app, "failed-translation@example.com", "mobile");
+    const created = await app.inject({ method: "POST", url: "/v1/conversations", headers: { authorization: `Bearer ${owner.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om" } });
+    const response = await app.inject({ method: "POST", url: `/v1/conversations/${created.json().conversation.id}/messages/translate`, headers: { authorization: `Bearer ${owner.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om", originalText: "Hello" } });
+    expect(response.statusCode).toBe(502);
+    expect(store.messages.size).toBe(0);
+    await app.close();
+  });
+
+  it("requires ownership before translating or persisting a message", async () => {
+    let calls = 0;
+    const store = new MemoryStore();
+    const app = buildApp({ store, config, translator: { translate: async (input) => { calls += 1; return { text: "Should not run", sourceLanguage: input.sourceLanguage, targetLanguage: input.targetLanguage, provider: "test-provider" }; } } });
+    const owner = await register(app, "translation-owner@example.com", "mobile");
+    const other = await register(app, "translation-other@example.com", "mobile");
+    const created = await app.inject({ method: "POST", url: "/v1/conversations", headers: { authorization: `Bearer ${owner.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om" } });
+    const response = await app.inject({ method: "POST", url: `/v1/conversations/${created.json().conversation.id}/messages/translate`, headers: { authorization: `Bearer ${other.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om", originalText: "Private" } });
+    expect(response.statusCode).toBe(404);
+    expect(calls).toBe(0);
+    expect(store.messages.size).toBe(0);
+    await app.close();
+  });
+
+  it("rejects translated messages whose language pair differs from the conversation", async () => {
+    const store = new MemoryStore();
+    const app = buildApp({ store, config, translator: { translate: async (input) => ({ text: "Should not run", sourceLanguage: input.sourceLanguage, targetLanguage: input.targetLanguage, provider: "test-provider" }) } });
+    const owner = await register(app, "translation-pair@example.com", "mobile");
+    const created = await app.inject({ method: "POST", url: "/v1/conversations", headers: { authorization: `Bearer ${owner.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om" } });
+    const response = await app.inject({ method: "POST", url: `/v1/conversations/${created.json().conversation.id}/messages/translate`, headers: { authorization: `Bearer ${owner.body.sessionToken}` }, payload: { sourceLanguage: "om", targetLanguage: "ar", originalText: "Mismatched direction" } });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().error).toBe("conversation_language_pair_mismatch");
+    expect(store.messages.size).toBe(0);
     await app.close();
   });
 

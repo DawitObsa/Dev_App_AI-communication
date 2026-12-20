@@ -33,15 +33,15 @@ function parseBearer(request: FastifyRequest): string | null {
 }
 
 function sessionCookie(reply: FastifyReply, token: string, config: AppConfig) {
-  reply.setCookie(SESSION_COOKIE, token, { httpOnly: true, secure: config.cookieSecure, sameSite: "lax", path: "/", maxAge: Math.floor(config.sessionTtlMs / 1_000) });
+  reply.setCookie(SESSION_COOKIE, token, { httpOnly: true, secure: config.cookieSecure, sameSite: config.cookieSameSite, path: "/", maxAge: Math.floor(config.sessionTtlMs / 1_000) });
 }
 
 function csrfCookie(reply: FastifyReply, token: string, config: AppConfig) {
-  reply.setCookie(CSRF_COOKIE, token, { httpOnly: false, secure: config.cookieSecure, sameSite: "lax", path: "/", maxAge: Math.floor(config.sessionTtlMs / 1_000) });
+  reply.setCookie(CSRF_COOKIE, token, { httpOnly: false, secure: config.cookieSecure, sameSite: config.cookieSameSite, path: "/", maxAge: Math.floor(config.sessionTtlMs / 1_000) });
 }
 
 function clearSessionCookie(reply: FastifyReply, config: AppConfig) {
-  reply.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: config.cookieSecure, sameSite: "lax", path: "/" });
+  reply.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: config.cookieSecure, sameSite: config.cookieSameSite, path: "/" });
 }
 
 function validationError(reply: FastifyReply, error: { issues: Array<{ path: PropertyKey[]; message: string }> }) {
@@ -336,6 +336,26 @@ export function buildApp({ store, config, translator = createTranslator(config) 
     if (!parsed.success) return validationError(reply, parsed.error);
     const message = await store.createMessage({ conversationId: conversation.id, ownerId: auth.user.id, ...parsed.data });
     return reply.code(201).send({ message });
+  });
+
+  app.post<{ Params: { id: string } }>("/v1/conversations/:id/messages/translate", async (request, reply) => {
+    if (!requireCsrf(request, reply)) return;
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const conversation = await store.findConversationForOwner(request.params.id, auth.user.id);
+    if (!conversation) return reply.code(404).send({ error: "conversation_not_found" });
+    const parsed = messageCreateSchema.safeParse(request.body);
+    if (!parsed.success) return validationError(reply, parsed.error);
+    if (parsed.data.sourceLanguage !== conversation.sourceLanguage || parsed.data.targetLanguage !== conversation.targetLanguage) return reply.code(422).send({ error: "conversation_language_pair_mismatch" });
+    if (!translationOrchestrator) return reply.code(503).send({ error: "translation_not_configured", message: "No approved translation provider is configured on the server." });
+    try {
+      const translation = await translationOrchestrator.translate({ sourceLanguage: parsed.data.sourceLanguage, targetLanguage: parsed.data.targetLanguage, text: parsed.data.originalText }, { usageKey: request.ip });
+      const message = await store.createMessage({ conversationId: conversation.id, ownerId: auth.user.id, ...parsed.data, translatedText: translation.text, ...(translation.confidence === undefined ? {} : { confidence: translation.confidence }) });
+      return reply.code(201).send({ message, translation });
+    } catch (error) {
+      if (error instanceof TranslationError) return reply.code(error.httpStatus).send({ error: error.code, message: error.message });
+      throw error;
+    }
   });
 
   return app;

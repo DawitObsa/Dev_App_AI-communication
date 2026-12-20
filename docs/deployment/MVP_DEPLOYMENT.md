@@ -19,6 +19,7 @@ No `.env` file is required for the safe local default:
 API_STORAGE=memory
 WEB_ORIGIN=http://localhost:3000
 COOKIE_SECURE=false
+COOKIE_SAME_SITE=lax
 ```
 
 Memory storage is intentionally suitable only for local testing; all data disappears when the API restarts. Translation remains disabled unless a provider is separately approved and configured.
@@ -32,6 +33,7 @@ API_STORAGE=mongo
 MONGODB_URI=mongodb://127.0.0.1:27017/uac_dev
 WEB_ORIGIN=http://localhost:3000
 COOKIE_SECURE=false
+COOKIE_SAME_SITE=lax
 ```
 
 Do not commit `apps/api/.env`, credentials, or Atlas connection strings. Verify the local MongoDB server is running before starting the API. Atlas persistence was previously verified with the private test configuration, including message persistence and owner isolation. The M14.1 transaction/audit suite requires the test runner IP to be present in the Atlas access list; the latest retry was blocked by Atlas IP access and did not change credentials or network settings.
@@ -54,8 +56,10 @@ The API cannot use its default in-memory store for public deployment. A private 
 ## API deployment requirements
 
 - Deploy `apps/api` as a Node.js TypeScript service with HTTPS.
+- Bind the API to `0.0.0.0` on hosted platforms. Render supplies the `PORT` variable; when present, it takes precedence over `API_PORT`. `API_PORT` remains the local-development and fallback variable.
 - Set `API_STORAGE=mongo` and a private `MONGODB_URI` only after Atlas/local production approval.
 - Set `WEB_ORIGIN` to the deployed web origin and `COOKIE_SECURE=true`.
+- Set `COOKIE_SAME_SITE=lax` for the recommended same-site custom subdomain deployment. Do not use `none` for production unless a separate cross-site architecture is explicitly approved; `none` requires `COOKIE_SECURE=true`.
 - Keep `TRANSLATION_PROVIDER_URL` and `TRANSLATION_PROVIDER_API_KEY` server-only.
 - Use a shared rate-limit store for multi-instance deployment; the current local limiter is memory-scoped.
 - Configure transaction, audit, export, consent, backup, restore, and incident controls from `docs/security/PRODUCTION_DATA_CONTROLS.md`.
@@ -114,11 +118,13 @@ Set these private production variables:
 ```env
 NODE_ENV=production
 API_HOST=0.0.0.0
-API_PORT=<platform-provided-port>
+PORT=<Render-provided-port>
+API_PORT=4000
 API_STORAGE=mongo
 MONGODB_URI=<private-atlas-connection-string>
 WEB_ORIGIN=https://<vercel-web-domain>
 COOKIE_SECURE=true
+COOKIE_SAME_SITE=lax
 SESSION_TTL_DAYS=30
 AUTH_RATE_LIMIT_MAX=20
 DATA_RETENTION_DAYS=0
