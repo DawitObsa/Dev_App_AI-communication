@@ -55,7 +55,10 @@ The API cannot use its default in-memory store for public deployment. A private 
 
 ## API deployment requirements
 
-- Deploy `apps/api` as a Node.js TypeScript service with HTTPS.
+- Deploy `apps/api` as a compiled Node.js service with HTTPS.
+- Use the repository root as the Render Root Directory so workspace dependencies can be built.
+- Use `corepack enable && pnpm install --frozen-lockfile && pnpm turbo build --filter=@uac/api` as the Render Build Command.
+- Use `pnpm --filter @uac/api start` as the Render Start Command. This runs `node dist/server.js`; it does not require `tsx` at runtime.
 - Bind the API to `0.0.0.0` on hosted platforms. Render supplies the `PORT` variable; when present, it takes precedence over `API_PORT`. `API_PORT` remains the local-development and fallback variable.
 - Set `API_STORAGE=mongo` and a private `MONGODB_URI` only after Atlas/local production approval.
 - Set `WEB_ORIGIN` to the deployed web origin and `COOKIE_SECURE=true`.
