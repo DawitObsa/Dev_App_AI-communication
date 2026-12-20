@@ -101,7 +101,7 @@ export function buildApp({ store, config, translator = createTranslator(config) 
   app.decorateRequest("auth", null);
   void app.register(cookie);
   void app.register(helmet);
-  void app.register(cors, { origin: config.webOrigin, credentials: true });
+  void app.register(cors, { origin: config.webOrigin, credentials: true, methods: ["GET", "HEAD", "POST", "DELETE", "OPTIONS"] });
   void app.register(rateLimit, { max: config.authRateLimitMax, timeWindow: "1 minute", keyGenerator: (request) => request.ip });
 
   app.addHook("onRequest", async (request, reply) => {

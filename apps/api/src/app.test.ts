@@ -45,9 +45,44 @@ async function register(app: ReturnType<typeof buildApp>, email: string, client:
   return { response, body: response.json() as { user: { id: string }; sessionToken?: string } };
 }
 
+type CookieAuth = { userId: string; sessionCookie: string; csrfCookie: string; csrfToken: string };
+
+async function createCookieAuth(app: ReturnType<typeof buildApp>, email: string): Promise<CookieAuth> {
+  const registered = await register(app, email);
+  const sessionCookie = cookieValue(registered.response, "uac_session");
+  const csrf = await app.inject({ method: "GET", url: "/v1/auth/csrf", headers: { cookie: sessionCookie } });
+  expect(csrf.statusCode).toBe(200);
+  return { userId: registered.body.user.id, sessionCookie, csrfCookie: cookieValue(csrf, "uac_csrf"), csrfToken: csrf.json().csrfToken as string };
+}
+
 afterEach(() => undefined);
 
 describe("authentication and persistence boundaries", () => {
+  it("restricts credentialed CORS to the configured origin and supports secure preflight", async () => {
+    const app = buildApp({ store: new MemoryStore(), config });
+    const allowed = await app.inject({ method: "OPTIONS", url: "/v1/auth/me", headers: { origin: config.webOrigin, "access-control-request-method": "POST", "access-control-request-headers": "authorization, x-csrf-token" } });
+    expect([200, 204]).toContain(allowed.statusCode);
+    expect(allowed.headers["access-control-allow-origin"]).toBe(config.webOrigin);
+    expect(allowed.headers["access-control-allow-origin"]).not.toBe("*");
+    expect(allowed.headers["access-control-allow-credentials"]).toBe("true");
+    expect(String(allowed.headers["access-control-allow-methods"]).toUpperCase()).toContain("GET");
+    expect(String(allowed.headers["access-control-allow-methods"]).toUpperCase()).toContain("POST");
+    expect(String(allowed.headers["access-control-allow-methods"]).toUpperCase()).toContain("DELETE");
+    expect(String(allowed.headers["access-control-allow-headers"]).toLowerCase()).toContain("authorization");
+    expect(String(allowed.headers["access-control-allow-headers"]).toLowerCase()).toContain("x-csrf-token");
+
+    const unrelated = await app.inject({ method: "OPTIONS", url: "/v1/auth/me", headers: { origin: "https://unapproved.example", "access-control-request-method": "GET", "access-control-request-headers": "authorization" } });
+    expect(unrelated.headers["access-control-allow-origin"]).not.toBe("https://unapproved.example");
+    expect(unrelated.headers["access-control-allow-origin"]).not.toBe("*");
+
+    const registered = await register(app, "cors-authenticated@example.com", "mobile");
+    const authenticated = await app.inject({ method: "GET", url: "/v1/auth/me", headers: { origin: "https://unapproved.example", authorization: `Bearer ${registered.body.sessionToken}` } });
+    expect(authenticated.statusCode).toBe(200);
+    expect(authenticated.headers["access-control-allow-origin"]).not.toBe("https://unapproved.example");
+    expect(authenticated.headers["access-control-allow-origin"]).not.toBe("*");
+    await app.close();
+  });
+
   it("exposes a capability registry without advertising unavailable AI", async () => {
     const app = buildApp({ store: new MemoryStore(), config });
     const response = await app.inject({ method: "GET", url: "/v1/capabilities" });
@@ -115,6 +150,56 @@ describe("authentication and persistence boundaries", () => {
     await app.close();
   });
 
+  it("invalidates previously issued credentials across logout, revoke-all, and account deletion", async () => {
+    const app = buildApp({ store: new MemoryStore(), config });
+    const first = await register(app, "lifecycle-first@example.com", "mobile");
+    const second = await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: "lifecycle-first@example.com", password, client: "mobile" } });
+    const firstToken = first.body.sessionToken as string;
+    const secondToken = second.json().sessionToken as string;
+
+    const logout = await app.inject({ method: "POST", url: "/v1/auth/logout", headers: { authorization: `Bearer ${firstToken}` } });
+    expect(logout.statusCode).toBe(204);
+    expect((await app.inject({ method: "GET", url: "/v1/auth/me", headers: { authorization: `Bearer ${firstToken}` } })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/v1/auth/me", headers: { authorization: `Bearer ${secondToken}` } })).statusCode).toBe(200);
+
+    const revokeAll = await app.inject({ method: "POST", url: "/v1/auth/sessions/revoke-all", headers: { authorization: `Bearer ${secondToken}` } });
+    expect(revokeAll.statusCode).toBe(204);
+    for (const token of [firstToken, secondToken]) {
+      expect((await app.inject({ method: "GET", url: "/v1/conversations", headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(401);
+    }
+    await app.close();
+
+    const deletionApp = buildApp({ store: new MemoryStore(), config });
+    const deletionUser = await register(deletionApp, "lifecycle-delete@example.com", "mobile");
+    const deletionToken = deletionUser.body.sessionToken as string;
+    const deletion = await deletionApp.inject({ method: "DELETE", url: "/v1/auth/account", headers: { authorization: `Bearer ${deletionToken}` }, payload: { password } });
+    expect(deletion.statusCode).toBe(204);
+    expect((await deletionApp.inject({ method: "GET", url: "/v1/auth/me", headers: { authorization: `Bearer ${deletionToken}` } })).statusCode).toBe(401);
+    expect((await deletionApp.inject({ method: "GET", url: "/v1/conversations", headers: { authorization: `Bearer ${deletionToken}` } })).statusCode).toBe(401);
+    await deletionApp.close();
+  });
+
+  it("accepts valid mobile bearer tokens and rejects missing, malformed, expired, and revoked tokens", async () => {
+    const app = buildApp({ store: new MemoryStore(), config: { ...config, cookieSameSite: "strict", cookieSecure: true } });
+    expect((await app.inject({ method: "GET", url: "/v1/auth/me" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/v1/auth/me", headers: { authorization: "Basic not-a-bearer-token" } })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/v1/auth/me", headers: { authorization: "Bearer malformed-token" } })).statusCode).toBe(401);
+
+    const registered = await register(app, "mobile-lifecycle@example.com", "mobile");
+    const token = registered.body.sessionToken as string;
+    expect((await app.inject({ method: "GET", url: "/v1/auth/me", headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(200);
+    const logout = await app.inject({ method: "POST", url: "/v1/auth/logout", headers: { authorization: `Bearer ${token}` } });
+    expect(logout.statusCode).toBe(204);
+    expect((await app.inject({ method: "GET", url: "/v1/auth/me", headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(401);
+    await app.close();
+
+    const expiredApp = buildApp({ store: new MemoryStore(), config: { ...config, sessionTtlMs: 1 } });
+    const expired = await register(expiredApp, "mobile-expired@example.com", "mobile");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect((await expiredApp.inject({ method: "GET", url: "/v1/auth/me", headers: { authorization: `Bearer ${expired.body.sessionToken}` } })).statusCode).toBe(401);
+    await expiredApp.close();
+  });
+
   it("enforces CSRF on cookie-authenticated mutations", async () => {
     const app = buildApp({ store: new MemoryStore(), config });
     const registered = await register(app, "csrf@example.com");
@@ -126,6 +211,60 @@ describe("authentication and persistence boundaries", () => {
     const csrfToken = csrf.json().csrfToken as string;
     const created = await app.inject({ method: "POST", url: "/v1/conversations", headers: { cookie: `${sessionCookie}; ${csrfCookie}`, "x-csrf-token": csrfToken }, payload: { sourceLanguage: "ar", targetLanguage: "om" } });
     expect(created.statusCode).toBe(201);
+    await app.close();
+  });
+
+  it("requires CSRF for every cookie-authenticated mutation route", async () => {
+    const mutationCases: Array<{ name: string; method: "POST" | "DELETE"; url: (conversationId?: string) => string; payload?: Record<string, string | boolean>; needsConversation?: boolean; expectedStatus: number }> = [
+      { name: "logout", method: "POST", url: () => "/v1/auth/logout", expectedStatus: 204 },
+      { name: "revoke all sessions", method: "POST", url: () => "/v1/auth/sessions/revoke-all", expectedStatus: 204 },
+      { name: "create conversation", method: "POST", url: () => "/v1/conversations", payload: { sourceLanguage: "ar", targetLanguage: "om" }, expectedStatus: 201 },
+      { name: "delete conversation", method: "DELETE", url: (conversationId) => `/v1/conversations/${conversationId}`, needsConversation: true, expectedStatus: 204 },
+      { name: "create message", method: "POST", url: (conversationId) => `/v1/conversations/${conversationId}/messages`, payload: { sourceLanguage: "ar", targetLanguage: "om", originalText: "Hello" }, needsConversation: true, expectedStatus: 201 },
+      { name: "translate and create message", method: "POST", url: (conversationId) => `/v1/conversations/${conversationId}/messages/translate`, payload: { sourceLanguage: "ar", targetLanguage: "om", originalText: "Hello" }, needsConversation: true, expectedStatus: 201 },
+      { name: "create consent", method: "POST", url: () => "/v1/auth/consents", payload: { purpose: "conversation_persistence", policyVersion: "security-test", granted: true }, expectedStatus: 201 },
+      { name: "delete account", method: "DELETE", url: () => "/v1/auth/account", payload: { password }, expectedStatus: 204 },
+    ];
+
+    for (const mutation of mutationCases) {
+      const store = new MemoryStore();
+      const app = buildApp({
+        store,
+        config,
+        translator: { translate: async (input) => ({ text: "Server translation", sourceLanguage: input.sourceLanguage, targetLanguage: input.targetLanguage, provider: "csrf-test" }) },
+      });
+      const auth = await createCookieAuth(app, `csrf-session-${mutation.name.replaceAll(" ", "-")}@example.com`);
+      let conversationId: string | undefined;
+      if (mutation.needsConversation) {
+        const conversation = await store.createConversation({ ownerId: auth.userId, sourceLanguage: "ar", targetLanguage: "om", title: "CSRF test" });
+        conversationId = conversation.id;
+      }
+      const invoke = async (token: string | undefined, includeCsrfCookie: boolean) => {
+        const headers: Record<string, string> = { cookie: auth.sessionCookie };
+        if (includeCsrfCookie) headers.cookie += `; ${auth.csrfCookie}`;
+        if (token !== undefined) headers["x-csrf-token"] = token;
+        return app.inject({ method: mutation.method, url: mutation.url(conversationId), headers, payload: mutation.payload });
+      };
+
+      const missing = await invoke(undefined, false);
+      expect(missing.statusCode, mutation.name).toBe(403);
+      expect(missing.json().error, mutation.name).toBe("csrf_failed");
+      const incorrect = await invoke("incorrect-csrf-token", true);
+      expect(incorrect.statusCode, mutation.name).toBe(403);
+      expect(incorrect.json().error, mutation.name).toBe("csrf_failed");
+      const matching = await invoke(auth.csrfToken, true);
+      expect(matching.statusCode, mutation.name).toBe(mutation.expectedStatus);
+      await app.close();
+    }
+  });
+
+  it("allows valid bearer-token mobile mutations to bypass cookie CSRF", async () => {
+    const app = buildApp({ store: new MemoryStore(), config: { ...config, cookieSameSite: "strict", cookieSecure: true } });
+    const registered = await register(app, "mobile-csrf-bypass@example.com", "mobile");
+    const created = await app.inject({ method: "POST", url: "/v1/conversations", headers: { authorization: `Bearer ${registered.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om" } });
+    expect(created.statusCode).toBe(201);
+    const message = await app.inject({ method: "POST", url: `/v1/conversations/${created.json().conversation.id}/messages`, headers: { authorization: `Bearer ${registered.body.sessionToken}` }, payload: { sourceLanguage: "ar", targetLanguage: "om", originalText: "Mobile message" } });
+    expect(message.statusCode).toBe(201);
     await app.close();
   });
 
